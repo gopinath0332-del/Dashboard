@@ -44,6 +44,7 @@ export interface PositionItem {
   quantity: number;
   entry_price: number;
   ltp: number;
+  notional_value?: number;
   realized_pnl: number;
   unrealized_pnl: number;
   total_pnl: number;

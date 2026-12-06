@@ -1,5 +1,5 @@
 import { RefreshCw, ShieldAlert, ShieldCheck, Volume2, VolumeX } from "lucide-react";
-import type { DashboardData } from "../types";
+import type { DashboardData, MarginSummary } from "../types";
 import { formatCurrency, formatTime, pnlColorClass } from "../utils/format";
 
 interface Props {
@@ -24,6 +24,35 @@ function botDotClass(status: string): string {
   return "bg-slate-500";
 }
 
+function MarginLine({ margin }: { margin?: MarginSummary }) {
+  if (!margin) return null;
+  return (
+    <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-3">
+      <div className="flex items-center justify-between text-xs text-slate-400">
+        <span>
+          Margin Used: <strong className="text-slate-200">{formatCurrency(margin.used, margin.currency)}</strong>
+        </span>
+        <span>
+          Avail: <strong className="text-slate-200">{formatCurrency(margin.available, margin.currency)}</strong>{" "}
+          <span className="text-slate-500">({margin.utilization_pct.toFixed(0)}%)</span>
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div
+          className={`h-full rounded-full ${
+            margin.utilization_pct > 85
+              ? "bg-rose-500"
+              : margin.utilization_pct > 65
+                ? "bg-amber-400"
+                : "bg-sky-400"
+          }`}
+          style={{ width: `${Math.min(100, margin.utilization_pct)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function CommandBar({
   data,
   loading,
@@ -33,16 +62,19 @@ export function CommandBar({
   onChangeInterval,
   onToggleSound,
 }: Props) {
+  const zerodhaMargin = data.margins.find((m) => m.exchange === "Zerodha");
+  const deltaMargin = data.margins.find((m) => m.exchange === "Delta");
+
   return (
     <header className="space-y-3">
-      {/* Top Status & Controls Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-white">
-            Trading Command Center
+      {/* Compact Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-base font-bold tracking-tight text-white">
+            Trading Dashboard
           </h1>
           <span
-            className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
+            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
               data.mode === "LIVE"
                 ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
                 : "border-amber-500/30 bg-amber-500/15 text-amber-300"
@@ -51,57 +83,69 @@ export function CommandBar({
             {data.mode}
           </span>
 
-          {/* Exchange Auth Status Pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            {data.auth_statuses.map((auth) => {
-              const ok = auth.status === "Authenticated" || auth.status === "Mock";
-              return (
-                <div
-                  key={auth.exchange}
-                  title={auth.detail}
-                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${authBadgeClass(
-                    auth.status
-                  )}`}
-                >
-                  {ok ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
-                  <span>
-                    {auth.exchange}: {auth.status}
-                  </span>
-                </div>
-              );
-            })}
+          {data.auth_statuses.map((auth) => {
+            const ok = auth.status === "Authenticated" || auth.status === "Mock";
+            return (
+              <div
+                key={auth.exchange}
+                title={auth.detail}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${authBadgeClass(
+                  auth.status
+                )}`}
+              >
+                {ok ? <ShieldCheck className="h-3 w-3" /> : <ShieldAlert className="h-3 w-3" />}
+                <span>
+                  {auth.exchange}: {auth.status}
+                </span>
+              </div>
+            );
+          })}
+
+          {/* Bot Status Pills (always visible on all screen sizes) */}
+          <div className="flex flex-wrap items-center gap-1.5 border-l border-slate-800 pl-2.5">
+            {data.bot_health.map((bot) => (
+              <span
+                key={bot.service}
+                title={`${bot.service}: ${bot.status}`}
+                className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-950/70 px-2 py-0.5 text-[11px] text-slate-300"
+              >
+                <span className={`h-2 w-2 rounded-full ${botDotClass(bot.status)}`} />
+                <span>{bot.name.replace("Zerodha-", "").replace("Delta-", "")}</span>
+                <span className="text-[10px] text-slate-500">· {bot.status}</span>
+              </span>
+            ))}
           </div>
         </div>
 
         {/* Right Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <span className="text-xs text-slate-400">
-            Updated: <strong className="text-slate-200">{formatTime(data.updated_at)}</strong>
+            {formatTime(data.updated_at)}
           </span>
 
           <select
             aria-label="Auto refresh interval"
             value={refreshInterval}
             onChange={(e) => onChangeInterval(Number(e.target.value))}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
           >
             <option value={0}>Auto: Off</option>
-            <option value={5}>Auto: 5s</option>
-            <option value={10}>Auto: 10s</option>
-            <option value={30}>Auto: 30s</option>
+            <option value={5}>5s</option>
+            <option value={10}>10s</option>
+            <option value={30}>30s</option>
           </select>
 
           <button
             type="button"
             onClick={onToggleSound}
-            title={soundEnabled ? "Mute rejection alerts" : "Enable rejection sound alerts"}
+            title={soundEnabled ? "Mute rejection alerts" : "Enable rejection alerts"}
             className={`rounded-lg border p-1.5 transition ${
               soundEnabled
                 ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                 : "border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200"
             }`}
           >
-            {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           </button>
 
           <button
@@ -116,81 +160,66 @@ export function CommandBar({
         </div>
       </div>
 
-      {/* Net Day PnL Cards + Bot Health */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        {/* Zerodha PnL */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-4">
+      {/* 2 Clear Exchange Summary Cards */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {/* Zerodha */}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Zerodha Net Day PnL (INR)
+              Zerodha · Day PnL (INR)
             </span>
             <span className="text-xs text-slate-500">MCX · Options · Stocks</span>
           </div>
-          <div className={`mt-1 text-3xl font-bold ${pnlColorClass(data.zerodha_pnl.total)}`}>
-            {formatCurrency(data.zerodha_pnl.total, "INR", true)}
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+            <div className={`text-3xl font-bold ${pnlColorClass(data.zerodha_pnl.total)}`}>
+              {formatCurrency(data.zerodha_pnl.total, "INR", true)}
+            </div>
+            <div className="flex gap-3 text-xs text-slate-400">
+              <span>
+                Realized:{" "}
+                <strong className={pnlColorClass(data.zerodha_pnl.realized)}>
+                  {formatCurrency(data.zerodha_pnl.realized, "INR", true)}
+                </strong>
+              </span>
+              <span>
+                Unrealized:{" "}
+                <strong className={pnlColorClass(data.zerodha_pnl.unrealized)}>
+                  {formatCurrency(data.zerodha_pnl.unrealized, "INR", true)}
+                </strong>
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex gap-4 text-xs text-slate-400">
-            <span>
-              Realized:{" "}
-              <strong className={pnlColorClass(data.zerodha_pnl.realized)}>
-                {formatCurrency(data.zerodha_pnl.realized, "INR", true)}
-              </strong>
-            </span>
-            <span>
-              Unrealized:{" "}
-              <strong className={pnlColorClass(data.zerodha_pnl.unrealized)}>
-                {formatCurrency(data.zerodha_pnl.unrealized, "INR", true)}
-              </strong>
-            </span>
-          </div>
+          <MarginLine margin={zerodhaMargin} />
         </div>
 
-        {/* Delta PnL */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-4">
+        {/* Delta */}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Delta Exchange Net PnL (USD)
+              Delta Exchange · Net PnL (USD)
             </span>
             <span className="text-xs text-slate-500">Crypto Futures</span>
           </div>
-          <div className={`mt-1 text-3xl font-bold ${pnlColorClass(data.delta_pnl.total)}`}>
-            {formatCurrency(data.delta_pnl.total, "USD", true)}
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+            <div className={`text-3xl font-bold ${pnlColorClass(data.delta_pnl.total)}`}>
+              {formatCurrency(data.delta_pnl.total, "USD", true)}
+            </div>
+            <div className="flex gap-3 text-xs text-slate-400">
+              <span>
+                Realized:{" "}
+                <strong className={pnlColorClass(data.delta_pnl.realized)}>
+                  {formatCurrency(data.delta_pnl.realized, "USD", true)}
+                </strong>
+              </span>
+              <span>
+                Unrealized:{" "}
+                <strong className={pnlColorClass(data.delta_pnl.unrealized)}>
+                  {formatCurrency(data.delta_pnl.unrealized, "USD", true)}
+                </strong>
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex gap-4 text-xs text-slate-400">
-            <span>
-              Realized:{" "}
-              <strong className={pnlColorClass(data.delta_pnl.realized)}>
-                {formatCurrency(data.delta_pnl.realized, "USD", true)}
-              </strong>
-            </span>
-            <span>
-              Unrealized:{" "}
-              <strong className={pnlColorClass(data.delta_pnl.unrealized)}>
-                {formatCurrency(data.delta_pnl.unrealized, "USD", true)}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        {/* 4 Bot Health Pills */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-4">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Pi Trading Bots Status
-          </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            {data.bot_health.map((bot) => (
-              <div
-                key={bot.service}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
-              >
-                <span className="truncate font-medium text-slate-200">{bot.name}</span>
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className={`h-2 w-2 rounded-full ${botDotClass(bot.status)}`} />
-                  {bot.status}
-                </span>
-              </div>
-            ))}
-          </div>
+          <MarginLine margin={deltaMargin} />
         </div>
       </div>
     </header>

@@ -7,6 +7,8 @@ import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
 import type { DashboardData } from "./types";
 
+type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS";
+
 function playBeep() {
   try {
     const ctx = new AudioContext();
@@ -20,7 +22,7 @@ function playBeep() {
     osc.start();
     osc.stop(ctx.currentTime + 0.18);
   } catch {
-    // Ignore audio errors if browser blocks autoplay before interaction
+    // Ignore audio errors before user interaction
   }
 }
 
@@ -30,6 +32,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [refreshInterval, setRefreshInterval] = useState<number>(10);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<TabKey>("POSITIONS");
   const prevRejectedRef = useRef<number>(0);
 
   const fetchDashboard = useCallback(async () => {
@@ -81,11 +84,25 @@ export function App() {
             </button>
           </div>
         ) : (
-          <p className="text-sm text-slate-400">Loading Trading Command Center...</p>
+          <p className="text-sm text-slate-400">Loading Trading Dashboard...</p>
         )}
       </div>
     );
   }
+
+  const rejectedCount = data.orders.filter((o) => o.is_rejected).length;
+
+  const tabs: { key: TabKey; label: string; badge?: number; alert?: boolean }[] = [
+    { key: "POSITIONS", label: "Open Positions", badge: data.positions.length },
+    { key: "HOLDINGS", label: "Stock Holdings", badge: data.holdings.length },
+    {
+      key: "ORDERS",
+      label: "Orders",
+      badge: rejectedCount > 0 ? rejectedCount : data.orders.length,
+      alert: rejectedCount > 0,
+    },
+    { key: "ANALYTICS", label: "PnL Chart & Breakdown" },
+  ];
 
   return (
     <div className="min-h-screen bg-slate-950 p-3 text-slate-100 md:p-5">
@@ -106,18 +123,54 @@ export function App() {
           onToggleSound={() => setSoundEnabled((v) => !v)}
         />
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-8">
-            <PnlChart points={data.pnl_history} />
-          </div>
-          <div className="lg:col-span-4">
-            <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
-          </div>
+        {/* Clean Tab Navigation */}
+        <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  active
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      tab.alert
+                        ? "bg-rose-500 text-white"
+                        : active
+                          ? "bg-emerald-800 text-emerald-100"
+                          : "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <PositionsTable positions={data.positions} />
-        <HoldingsTable holdings={data.holdings} />
-        <OrdersPanel orders={data.orders} />
+        {/* Active View */}
+        {activeTab === "POSITIONS" && <PositionsTable positions={data.positions} />}
+        {activeTab === "HOLDINGS" && <HoldingsTable holdings={data.holdings} />}
+        {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}
+        {activeTab === "ANALYTICS" && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <PnlChart points={data.pnl_history} />
+            </div>
+            <div className="lg:col-span-4">
+              <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

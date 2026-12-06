@@ -39,6 +39,7 @@ class PositionItem(BaseModel):
     quantity: float
     entry_price: float
     ltp: float
+    notional_value: float = 0.0
     realized_pnl: float
     unrealized_pnl: float
     total_pnl: float

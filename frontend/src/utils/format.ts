@@ -1,9 +1,21 @@
-export function formatCurrency(value: number, currency: "INR" | "USD", showSign = false): string {
+export function formatCurrency(
+  value: number,
+  currency: "INR" | "USD",
+  showSign = false,
+  smartDecimals = false
+): string {
   const abs = Math.abs(value);
+  const decimals = smartDecimals && abs > 0 && abs < 1 ? 4 : 2;
   const formatted =
     currency === "INR"
-      ? abs.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      ? abs.toLocaleString("en-IN", {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        })
+      : abs.toLocaleString("en-US", {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
   const symbol = currency === "INR" ? "₹" : "$";
   if (value < 0) return `-${symbol}${formatted}`;
   if (showSign && value > 0) return `+${symbol}${formatted}`;

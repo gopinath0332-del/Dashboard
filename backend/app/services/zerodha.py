@@ -117,6 +117,33 @@ def _fetch_zerodha_sync() -> tuple[
         )
 
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
+
+    # Fetch exact margin/capital blocked per open position via Kite order_margins
+    open_for_margin = [p for p in net_positions if float(p.get("quantity", 0) or 0) != 0]
+    margin_by_key: dict[tuple[str, str], float] = {}
+    if open_for_margin:
+        try:
+            margin_reqs = [
+                {
+                    "exchange": p.get("exchange", "NSE"),
+                    "tradingsymbol": p.get("tradingsymbol", ""),
+                    "transaction_type": "SELL" if float(p.get("quantity", 0) or 0) < 0 else "BUY",
+                    "variety": "regular",
+                    "product": p.get("product", "NRML"),
+                    "order_type": "MARKET",
+                    "quantity": abs(int(float(p.get("quantity", 0) or 0))),
+                }
+                for p in open_for_margin
+            ]
+            for m_item in kite.order_margins(margin_reqs) or []:
+                m_key = (
+                    str(m_item.get("exchange", "")),
+                    str(m_item.get("tradingsymbol", "")),
+                )
+                margin_by_key[m_key] = float(m_item.get("total", 0) or 0)
+        except Exception as exc:
+            logger.debug("Could not fetch order_margins: %s", exc)
+
     positions: list[PositionItem] = []
     total_realized = 0.0
     total_unrealized = 0.0
@@ -143,8 +170,11 @@ def _fetch_zerodha_sync() -> tuple[
         ltp = float(pos.get("last_price", 0) or 0)
         side = "SHORT" if qty < 0 else "LONG"
         abs_qty = abs(qty)
-        notional = entry_price * abs_qty
-        pnl_pct = (pnl / notional * 100.0) if notional > 0 else 0.0
+        margin_key = (exchange_name, symbol)
+        invested = margin_by_key.get(margin_key, 0.0)
+        if invested <= 0:
+            invested = entry_price * abs_qty
+        pnl_pct = (pnl / invested * 100.0) if invested > 0 else 0.0
 
         positions.append(
             PositionItem(
@@ -157,6 +187,7 @@ def _fetch_zerodha_sync() -> tuple[
                 quantity=qty,
                 entry_price=round(entry_price, 2),
                 ltp=round(ltp, 2),
+                notional_value=round(invested, 2),
                 realized_pnl=round(realized, 2),
                 unrealized_pnl=round(unrealized, 2),
                 total_pnl=round(pnl, 2),

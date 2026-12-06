@@ -131,6 +131,7 @@ async def fetch_delta_data() -> tuple[
                 quantity=size,
                 entry_price=round(entry_price, 2),
                 ltp=round(mark_price, 2),
+                notional_value=round(margin if margin > 0 else entry_price * abs(size), 2),
                 realized_pnl=round(realized, 2),
                 unrealized_pnl=round(unrealized, 2),
                 total_pnl=round(total_pnl, 2),
