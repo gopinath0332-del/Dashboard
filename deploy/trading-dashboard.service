@@ -1,0 +1,14 @@
+[Unit]
+Description=Trading Command Center (FastAPI + React)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/Dashboard/backend
+ExecStart=/home/pi/Dashboard/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

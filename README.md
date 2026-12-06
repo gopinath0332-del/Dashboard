@@ -45,13 +45,18 @@ Open `http://localhost:5173`.
    DELTA_APP_PATH=/home/pi/delta-bot
    DELTA_BASE_URL=https://api.india.delta.exchange
    ```
-3. **Run FastAPI**:
+3. **Run FastAPI (or install as a 24/7 systemd service):**
    ```bash
    cd backend
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
-   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+   To run continuously in the background and auto-start on boot, copy [deploy/trading-dashboard.service](deploy/trading-dashboard.service) (update `User` and paths if needed):
+   ```bash
+   sudo cp deploy/trading-dashboard.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now trading-dashboard
    ```
 4. **Access on your LAN:** Open `http://<pi-ip>:8000` or `http://raspberrypi.local:8000` (or reverse-proxy port `80` with Nginx/Caddy).
 5. **Dedicated Monitor (Kiosk Mode):**
