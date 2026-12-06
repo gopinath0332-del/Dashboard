@@ -32,6 +32,16 @@ Open `http://localhost:5173`.
 
 ## 2. Production Deployment on Raspberry Pi
 
+### Option A: One-Command Setup Script (Recommended)
+```bash
+git clone https://github.com/gopinath0332-del/Dashboard.git
+cd Dashboard
+chmod +x deploy/setup_pi.sh
+./deploy/setup_pi.sh
+```
+The script builds the React frontend, creates the Python `.venv`, initializes `backend/.env` (with `MOCK_MODE=false`), and installs/starts the `trading-dashboard` `systemd` service using your current user and directory automatically. Then update `ZERODHA_APP_PATH` and `DELTA_APP_PATH` in `backend/.env` and run `sudo systemctl restart trading-dashboard`.
+
+### Option B: Manual Setup
 1. **Build the React frontend** (FastAPI serves `frontend/dist` automatically):
    ```bash
    cd frontend
