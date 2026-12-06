@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     pnl_sample_interval_seconds: int = 60
     pnl_retention_days: int = 90
     sqlite_db_path: str = "data/pnl_history.db"
+    log_level: str = "INFO"
+    log_dir: str = "logs"
 
     zerodha_app_path: str = ""
     zerodha_env_file: str = ""

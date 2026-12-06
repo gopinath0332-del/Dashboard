@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -11,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from app.logging_config import setup_logging
 from app.models import DashboardResponse, MarginSummary, SegmentPnlItem
 from app.services.delta import fetch_delta_data
 from app.services.health import check_bots_health
@@ -19,6 +21,8 @@ from app.services.pnl_history import PnlHistoryStore
 from app.services.zerodha import fetch_zerodha_data
 
 IST = timezone(timedelta(hours=5, minutes=30))
+setup_logging(settings.log_level, settings.log_dir)
+logger = logging.getLogger("dashboard.main")
 history_store = PnlHistoryStore()
 
 
@@ -45,7 +49,9 @@ async def _sample_pnl_loop() -> None:
                 now = datetime.now(IST)
                 today_str = now.strftime("%Y-%m-%d")
                 if today_str != last_cleanup_date:
-                    history_store.cleanup_old_records()
+                    deleted = history_store.cleanup_old_records()
+                    if deleted:
+                        logger.info("Cleaned up %d old PnL snapshot rows", deleted)
                     last_cleanup_date = today_str
 
                 # Zerodha trades 09:00 - 23:55 IST; Delta trades 24/7
@@ -60,18 +66,25 @@ async def _sample_pnl_loop() -> None:
                     d_pnl = d_res[1].total
 
                 history_store.record_snapshot(z_pnl, d_pnl)
+                logger.debug("Recorded PnL snapshot: zerodha=%.2f delta=%.2f", z_pnl, d_pnl)
         except Exception:
-            pass
+            logger.exception("Error in background PnL sampler")
 
         await asyncio.sleep(max(15, settings.pnl_sample_interval_seconds))
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    logger.info(
+        "Starting Trading Command Center (mode=%s, sample_interval=%ss)",
+        "MOCK" if settings.mock_mode else "LIVE",
+        settings.pnl_sample_interval_seconds,
+    )
     task = asyncio.create_task(_sample_pnl_loop())
     try:
         yield
     finally:
+        logger.info("Shutting down Trading Command Center")
         task.cancel()
 
 

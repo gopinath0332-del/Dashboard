@@ -4,6 +4,7 @@ backend/.venv/
 *.py[cod]
 backend/.env
 backend/data/
+backend/logs/
 *.db
 *.db-wal
 *.db-shm

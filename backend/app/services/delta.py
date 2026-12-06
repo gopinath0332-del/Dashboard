@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import time
 from typing import Optional
 
@@ -15,6 +16,8 @@ from app.models import (
     OrderItem,
     PositionItem,
 )
+
+logger = logging.getLogger("dashboard.delta")
 
 
 def _sign_request(api_secret: str, method: str, path: str, query: str = "", body: str = "") -> tuple[str, str]:
@@ -57,6 +60,7 @@ async def fetch_delta_data() -> tuple[
 ]:
     api_key, api_secret = resolve_delta_credentials()
     if not api_key or not api_secret:
+        logger.warning("Delta credentials missing (api_key=%s, api_secret=%s)", bool(api_key), bool(api_secret))
         return (
             ExchangeAuthStatus(
                 exchange="Delta",
@@ -77,6 +81,7 @@ async def fetch_delta_data() -> tuple[
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         status = "Auth Error" if code in (401, 403) else "Unreachable"
+        logger.error("Delta HTTP error: status=%s body=%s", code, exc.response.text[:200])
         return (
             ExchangeAuthStatus(exchange="Delta", status=status, detail=f"HTTP {code}"),
             ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="USD"),
@@ -85,6 +90,7 @@ async def fetch_delta_data() -> tuple[
             [],
         )
     except Exception as exc:
+        logger.exception("Delta fetch failed unexpectedly: %s", exc)
         return (
             ExchangeAuthStatus(exchange="Delta", status="Unreachable", detail=str(exc)),
             ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="USD"),
@@ -184,6 +190,12 @@ async def fetch_delta_data() -> tuple[
         currency="USD",
     )
 
+    logger.debug(
+        "Delta fetched: positions=%d orders=%d net_pnl=%.2f",
+        len(positions),
+        len(orders),
+        pnl_summary.total,
+    )
     return (
         ExchangeAuthStatus(exchange="Delta", status="Authenticated", detail="Connected"),
         pnl_summary,

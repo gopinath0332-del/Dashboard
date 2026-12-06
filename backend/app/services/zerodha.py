@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Optional
 
@@ -18,6 +19,7 @@ from app.models import (
 )
 
 _OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
+logger = logging.getLogger("dashboard.zerodha")
 
 
 def _classify_zerodha_segment(exchange: str, tradingsymbol: str) -> tuple[str, str]:
@@ -49,6 +51,7 @@ def _fetch_zerodha_sync() -> tuple[
 ]:
     api_key, access_token = resolve_zerodha_credentials()
     if not api_key or not access_token:
+        logger.warning("Zerodha credentials missing (api_key=%s, access_token=%s)", bool(api_key), bool(access_token))
         return (
             ExchangeAuthStatus(
                 exchange="Zerodha",
@@ -71,6 +74,7 @@ def _fetch_zerodha_sync() -> tuple[
         raw_orders = kite.orders()
         raw_margins = kite.margins()
     except TokenException as exc:
+        logger.warning("Zerodha token expired/invalid: %s", exc)
         return (
             ExchangeAuthStatus(
                 exchange="Zerodha",
@@ -84,6 +88,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
         )
     except KiteException as exc:
+        logger.error("Zerodha KiteException: %s", exc)
         return (
             ExchangeAuthStatus(
                 exchange="Zerodha",
@@ -97,6 +102,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
         )
     except Exception as exc:
+        logger.exception("Zerodha fetch failed unexpectedly: %s", exc)
         return (
             ExchangeAuthStatus(
                 exchange="Zerodha",
@@ -242,6 +248,13 @@ def _fetch_zerodha_sync() -> tuple[
             )
         )
 
+    logger.debug(
+        "Zerodha fetched: positions=%d holdings=%d orders=%d net_pnl=%.2f",
+        len(positions),
+        len(holdings),
+        len(orders),
+        pnl_summary.total,
+    )
     return (
         ExchangeAuthStatus(exchange="Zerodha", status="Authenticated", detail="Connected"),
         pnl_summary,
