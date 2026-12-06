@@ -37,10 +37,10 @@ class Settings(BaseSettings):
     delta_base_url: str = "https://api.india.delta.exchange"
 
     bot_services: str = (
-        "Zerodha-MCX:zerodha-mcx,"
-        "Zerodha-Options:zerodha-options,"
-        "Zerodha-Stocks:zerodha-stocks,"
-        "Delta-Crypto:delta-crypto"
+        "Zerodha-MCX:mcx-comm,"
+        "Zerodha-Options:nifty-strike-engine,"
+        "Zerodha-Stocks:nifty-portfolio.timer,"
+        "Delta-Crypto:delta-bot"
     )
 
 
