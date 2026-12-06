@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from typing import Literal, Optional
+from pydantic import BaseModel
+
+
+AuthState = Literal[
+    "Authenticated",
+    "Token Expired",
+    "Missing Token",
+    "Auth Error",
+    "Unreachable",
+    "Mock",
+]
+
+
+class ExchangeAuthStatus(BaseModel):
+    exchange: Literal["Zerodha", "Delta"]
+    status: AuthState
+    detail: str = ""
+
+
+class MarginSummary(BaseModel):
+    exchange: Literal["Zerodha", "Delta"]
+    currency: Literal["INR", "USD"]
+    used: float
+    available: float
+    total: float
+    utilization_pct: float
+
+
+class PositionItem(BaseModel):
+    id: str
+    exchange: Literal["Zerodha", "Delta"]
+    segment: Literal["MCX", "OPTIONS", "STOCKS", "CRYPTO"]
+    bot_name: str
+    symbol: str
+    side: Literal["LONG", "SHORT"]
+    quantity: float
+    entry_price: float
+    ltp: float
+    realized_pnl: float
+    unrealized_pnl: float
+    total_pnl: float
+    pnl_pct: float
+    currency: Literal["INR", "USD"]
+    product: str = ""
+    # Options metadata
+    strike: Optional[float] = None
+    expiry: Optional[str] = None
+    option_type: Optional[Literal["CE", "PE"]] = None
+    # Crypto futures metadata
+    leverage: Optional[float] = None
+    mark_price: Optional[float] = None
+    liquidation_price: Optional[float] = None
+
+
+class OrderItem(BaseModel):
+    id: str
+    exchange: Literal["Zerodha", "Delta"]
+    segment: Literal["MCX", "OPTIONS", "STOCKS", "CRYPTO"]
+    symbol: str
+    side: Literal["BUY", "SELL"]
+    order_type: str
+    quantity: float
+    filled_quantity: float
+    price: float
+    status: str
+    is_rejected: bool = False
+    status_message: str = ""
+    timestamp: str
+    tag: str = ""
+
+
+class BotHealthItem(BaseModel):
+    name: str
+    service: str
+    status: Literal["Running", "Stopped", "Unknown"]
+
+
+class SegmentPnlItem(BaseModel):
+    segment: str
+    exchange: Literal["Zerodha", "Delta"]
+    currency: Literal["INR", "USD"]
+    pnl: float
+    position_count: int
+
+
+class PnlPoint(BaseModel):
+    timestamp: str
+    zerodha_pnl: float
+    delta_pnl: float
+
+
+class HoldingItem(BaseModel):
+    symbol: str
+    exchange: str
+    quantity: float
+    average_price: float
+    ltp: float
+    invested_value: float
+    current_value: float
+    day_pnl: float
+    overall_pnl: float
+    pnl_pct: float
+
+
+class ExchangePnlSummary(BaseModel):
+    realized: float
+    unrealized: float
+    total: float
+    currency: Literal["INR", "USD"]
+
+
+class DashboardResponse(BaseModel):
+    mode: Literal["LIVE", "MOCK"]
+    updated_at: str
+    auth_statuses: list[ExchangeAuthStatus]
+    zerodha_pnl: ExchangePnlSummary
+    delta_pnl: ExchangePnlSummary
+    margins: list[MarginSummary]
+    bot_health: list[BotHealthItem]
+    positions: list[PositionItem]
+    holdings: list[HoldingItem] = []
+    orders: list[OrderItem]
+    segment_breakdown: list[SegmentPnlItem]
+    pnl_history: list[PnlPoint]

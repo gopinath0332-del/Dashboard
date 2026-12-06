@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import settings
+from app.models import DashboardResponse, MarginSummary, SegmentPnlItem
+from app.services.delta import fetch_delta_data
+from app.services.health import check_bots_health
+from app.services.mock_data import build_mock_dashboard
+from app.services.pnl_history import PnlHistoryStore
+from app.services.zerodha import fetch_zerodha_data
+
+IST = timezone(timedelta(hours=5, minutes=30))
+history_store = PnlHistoryStore()
+
+
+def _build_segment_breakdown(positions) -> list[SegmentPnlItem]:
+    buckets: dict[str, SegmentPnlItem] = {
+        "MCX": SegmentPnlItem(segment="MCX", exchange="Zerodha", currency="INR", pnl=0.0, position_count=0),
+        "OPTIONS": SegmentPnlItem(segment="OPTIONS", exchange="Zerodha", currency="INR", pnl=0.0, position_count=0),
+        "STOCKS": SegmentPnlItem(segment="STOCKS", exchange="Zerodha", currency="INR", pnl=0.0, position_count=0),
+        "CRYPTO": SegmentPnlItem(segment="CRYPTO", exchange="Delta", currency="USD", pnl=0.0, position_count=0),
+    }
+    for pos in positions:
+        item = buckets.get(pos.segment)
+        if item:
+            item.pnl = round(item.pnl + pos.total_pnl, 2)
+            item.position_count += 1
+    return list(buckets.values())
+
+
+async def _sample_pnl_loop() -> None:
+    last_cleanup_date = ""
+    while True:
+        try:
+            if not settings.mock_mode:
+                now = datetime.now(IST)
+                today_str = now.strftime("%Y-%m-%d")
+                if today_str != last_cleanup_date:
+                    history_store.cleanup_old_records()
+                    last_cleanup_date = today_str
+
+                # Zerodha trades 09:00 - 23:55 IST; Delta trades 24/7
+                in_indian_hours = (9, 0) <= (now.hour, now.minute) <= (23, 55)
+                if in_indian_hours:
+                    z_res, d_res = await asyncio.gather(fetch_zerodha_data(), fetch_delta_data())
+                    z_pnl = z_res[1].total
+                    d_pnl = d_res[1].total
+                else:
+                    d_res = await fetch_delta_data()
+                    z_pnl = 0.0
+                    d_pnl = d_res[1].total
+
+                history_store.record_snapshot(z_pnl, d_pnl)
+        except Exception:
+            pass
+
+        await asyncio.sleep(max(15, settings.pnl_sample_interval_seconds))
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_sample_pnl_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Trading Command Center API", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+async def api_health() -> dict[str, str]:
+    return {"status": "ok", "mode": "MOCK" if settings.mock_mode else "LIVE"}
+
+
+@app.get("/api/dashboard", response_model=DashboardResponse)
+async def get_dashboard() -> DashboardResponse:
+    if settings.mock_mode:
+        return build_mock_dashboard()
+
+    (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord), (d_auth, d_pnl, d_margin, d_pos, d_ord), bots = (
+        await asyncio.gather(
+            fetch_zerodha_data(),
+            fetch_delta_data(),
+            check_bots_health(),
+        )
+    )
+
+    margins: list[MarginSummary] = []
+    if z_margin:
+        margins.append(z_margin)
+    if d_margin:
+        margins.append(d_margin)
+
+    all_positions = [*z_pos, *d_pos]
+    all_orders = [*z_ord, *d_ord]
+    all_orders.sort(key=lambda o: o.timestamp, reverse=True)
+
+    return DashboardResponse(
+        mode="LIVE",
+        updated_at=datetime.now(IST).isoformat(timespec="seconds"),
+        auth_statuses=[z_auth, d_auth],
+        zerodha_pnl=z_pnl,
+        delta_pnl=d_pnl,
+        margins=margins,
+        bot_health=bots,
+        positions=all_positions,
+        holdings=z_holdings,
+        orders=all_orders[:60],
+        segment_breakdown=_build_segment_breakdown(all_positions),
+        pnl_history=history_store.get_today_history(),
+    )
+
+
+# Serve built React frontend in production (Pi single-server mode)
+_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _FRONTEND_DIST.is_dir():
+    assets_dir = _FRONTEND_DIST / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        candidate = _FRONTEND_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_FRONTEND_DIST / "index.html")

@@ -1,0 +1,118 @@
+export type AuthState =
+  | "Authenticated"
+  | "Token Expired"
+  | "Missing Token"
+  | "Auth Error"
+  | "Unreachable"
+  | "Mock";
+
+export interface ExchangeAuthStatus {
+  exchange: "Zerodha" | "Delta";
+  status: AuthState;
+  detail: string;
+}
+
+export interface ExchangePnlSummary {
+  realized: number;
+  unrealized: number;
+  total: number;
+  currency: "INR" | "USD";
+}
+
+export interface MarginSummary {
+  exchange: "Zerodha" | "Delta";
+  currency: "INR" | "USD";
+  used: number;
+  available: number;
+  total: number;
+  utilization_pct: number;
+}
+
+export interface BotHealthItem {
+  name: string;
+  service: string;
+  status: "Running" | "Stopped" | "Unknown";
+}
+
+export interface PositionItem {
+  id: string;
+  exchange: "Zerodha" | "Delta";
+  segment: "MCX" | "OPTIONS" | "STOCKS" | "CRYPTO";
+  bot_name: string;
+  symbol: string;
+  side: "LONG" | "SHORT";
+  quantity: number;
+  entry_price: number;
+  ltp: number;
+  realized_pnl: number;
+  unrealized_pnl: number;
+  total_pnl: number;
+  pnl_pct: number;
+  currency: "INR" | "USD";
+  product: string;
+  strike?: number | null;
+  expiry?: string | null;
+  option_type?: "CE" | "PE" | null;
+  leverage?: number | null;
+  mark_price?: number | null;
+  liquidation_price?: number | null;
+}
+
+export interface HoldingItem {
+  symbol: string;
+  exchange: string;
+  quantity: number;
+  average_price: number;
+  ltp: number;
+  invested_value: number;
+  current_value: number;
+  day_pnl: number;
+  overall_pnl: number;
+  pnl_pct: number;
+}
+
+export interface OrderItem {
+  id: string;
+  exchange: "Zerodha" | "Delta";
+  segment: "MCX" | "OPTIONS" | "STOCKS" | "CRYPTO";
+  symbol: string;
+  side: "BUY" | "SELL";
+  order_type: string;
+  quantity: number;
+  filled_quantity: number;
+  price: number;
+  status: string;
+  is_rejected: boolean;
+  status_message: string;
+  timestamp: string;
+  tag: string;
+}
+
+export interface SegmentPnlItem {
+  segment: string;
+  exchange: "Zerodha" | "Delta";
+  currency: "INR" | "USD";
+  pnl: number;
+  position_count: number;
+}
+
+export interface PnlPoint {
+  timestamp: string;
+  zerodha_pnl: number;
+  delta_pnl: number;
+}
+
+export interface DashboardData {
+  mode: "LIVE" | "MOCK";
+  updated_at: string;
+  auth_statuses: ExchangeAuthStatus[];
+  zerodha_pnl: ExchangePnlSummary;
+  delta_pnl: ExchangePnlSummary;
+  margins: MarginSummary[];
+  bot_health: BotHealthItem[];
+  positions: PositionItem[];
+  holdings: HoldingItem[];
+  orders: OrderItem[];
+  segment_breakdown: SegmentPnlItem[];
+  pnl_history: PnlPoint[];
+}

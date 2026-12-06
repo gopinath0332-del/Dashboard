@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import asyncio
+import re
+from typing import Optional
+
+from kiteconnect import KiteConnect
+from kiteconnect.exceptions import KiteException, TokenException
+
+from app.config import resolve_zerodha_credentials
+from app.models import (
+    ExchangeAuthStatus,
+    ExchangePnlSummary,
+    HoldingItem,
+    MarginSummary,
+    OrderItem,
+    PositionItem,
+)
+
+_OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
+
+
+def _classify_zerodha_segment(exchange: str, tradingsymbol: str) -> tuple[str, str]:
+    ex = (exchange or "").upper()
+    sym = (tradingsymbol or "").upper()
+    if ex == "MCX":
+        return "MCX", "Zerodha-MCX"
+    if ex in ("NFO", "BFO") and (sym.endswith("CE") or sym.endswith("PE")):
+        return "OPTIONS", "Zerodha-Options"
+    if ex in ("NFO", "BFO"):
+        return "OPTIONS", "Zerodha-Options"
+    return "STOCKS", "Zerodha-Stocks"
+
+
+def _parse_option_meta(tradingsymbol: str) -> tuple[Optional[float], Optional[str]]:
+    match = _OPT_REGEX.search((tradingsymbol or "").upper())
+    if not match:
+        return None, None
+    return float(match.group(1)), match.group(2)  # type: ignore[return-value]
+
+
+def _fetch_zerodha_sync() -> tuple[
+    ExchangeAuthStatus,
+    ExchangePnlSummary,
+    Optional[MarginSummary],
+    list[PositionItem],
+    list[HoldingItem],
+    list[OrderItem],
+]:
+    api_key, access_token = resolve_zerodha_credentials()
+    if not api_key or not access_token:
+        return (
+            ExchangeAuthStatus(
+                exchange="Zerodha",
+                status="Missing Token",
+                detail="api_key or access_token not found in configured path",
+            ),
+            ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="INR"),
+            None,
+            [],
+            [],
+            [],
+        )
+
+    kite = KiteConnect(api_key=api_key, timeout=8)
+    kite.set_access_token(access_token)
+
+    try:
+        raw_positions = kite.positions()
+        raw_holdings = kite.holdings()
+        raw_orders = kite.orders()
+        raw_margins = kite.margins()
+    except TokenException as exc:
+        return (
+            ExchangeAuthStatus(
+                exchange="Zerodha",
+                status="Token Expired",
+                detail=str(exc),
+            ),
+            ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="INR"),
+            None,
+            [],
+            [],
+            [],
+        )
+    except KiteException as exc:
+        return (
+            ExchangeAuthStatus(
+                exchange="Zerodha",
+                status="Auth Error",
+                detail=str(exc),
+            ),
+            ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="INR"),
+            None,
+            [],
+            [],
+            [],
+        )
+    except Exception as exc:
+        return (
+            ExchangeAuthStatus(
+                exchange="Zerodha",
+                status="Unreachable",
+                detail=str(exc),
+            ),
+            ExchangePnlSummary(realized=0.0, unrealized=0.0, total=0.0, currency="INR"),
+            None,
+            [],
+            [],
+            [],
+        )
+
+    net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
+    positions: list[PositionItem] = []
+    total_realized = 0.0
+    total_unrealized = 0.0
+
+    for idx, pos in enumerate(net_positions):
+        qty = float(pos.get("quantity", 0) or 0)
+        realized = float(pos.get("realised", 0) or 0)
+        unrealized = float(pos.get("unrealised", 0) or 0)
+        pnl = float(pos.get("pnl", realized + unrealized) or 0)
+
+        total_realized += realized
+        total_unrealized += unrealized
+
+        # Include open positions or closed positions with intraday realized PnL
+        if qty == 0 and pnl == 0:
+            continue
+
+        exchange_name = str(pos.get("exchange", "NSE"))
+        symbol = str(pos.get("tradingsymbol", ""))
+        segment, bot_name = _classify_zerodha_segment(exchange_name, symbol)
+        strike, opt_type = _parse_option_meta(symbol) if segment == "OPTIONS" else (None, None)
+
+        entry_price = float(pos.get("average_price", 0) or 0)
+        ltp = float(pos.get("last_price", 0) or 0)
+        side = "SHORT" if qty < 0 else "LONG"
+        abs_qty = abs(qty)
+        notional = entry_price * abs_qty
+        pnl_pct = (pnl / notional * 100.0) if notional > 0 else 0.0
+
+        positions.append(
+            PositionItem(
+                id=f"zerodha-{idx}-{symbol}",
+                exchange="Zerodha",
+                segment=segment,  # type: ignore[arg-type]
+                bot_name=bot_name,
+                symbol=symbol,
+                side=side,  # type: ignore[arg-type]
+                quantity=qty,
+                entry_price=round(entry_price, 2),
+                ltp=round(ltp, 2),
+                realized_pnl=round(realized, 2),
+                unrealized_pnl=round(unrealized, 2),
+                total_pnl=round(pnl, 2),
+                pnl_pct=round(pnl_pct, 2),
+                currency="INR",
+                product=str(pos.get("product", "")),
+                strike=strike,
+                option_type=opt_type,  # type: ignore[arg-type]
+            )
+        )
+
+    orders: list[OrderItem] = []
+    for ord_raw in reversed(raw_orders or []):
+        status_str = str(ord_raw.get("status", "")).upper()
+        ex_name = str(ord_raw.get("exchange", "NSE"))
+        sym = str(ord_raw.get("tradingsymbol", ""))
+        seg, _ = _classify_zerodha_segment(ex_name, sym)
+        orders.append(
+            OrderItem(
+                id=str(ord_raw.get("order_id", "")),
+                exchange="Zerodha",
+                segment=seg,  # type: ignore[arg-type]
+                symbol=sym,
+                side=str(ord_raw.get("transaction_type", "BUY")).upper(),  # type: ignore[arg-type]
+                order_type=str(ord_raw.get("order_type", "MARKET")),
+                quantity=float(ord_raw.get("quantity", 0) or 0),
+                filled_quantity=float(ord_raw.get("filled_quantity", 0) or 0),
+                price=float(ord_raw.get("average_price") or ord_raw.get("price") or 0),
+                status=status_str,
+                is_rejected=status_str == "REJECTED",
+                status_message=str(ord_raw.get("status_message") or ""),
+                timestamp=str(ord_raw.get("order_timestamp") or ""),
+                tag=str(ord_raw.get("tag") or ""),
+            )
+        )
+
+    eq_margin = raw_margins.get("equity", {}) if isinstance(raw_margins, dict) else {}
+    comm_margin = raw_margins.get("commodity", {}) if isinstance(raw_margins, dict) else {}
+    used = float(eq_margin.get("utilised", {}).get("debits", 0) or 0) + float(
+        comm_margin.get("utilised", {}).get("debits", 0) or 0
+    )
+    available = float(eq_margin.get("available", {}).get("live_balance", 0) or 0) + float(
+        comm_margin.get("available", {}).get("live_balance", 0) or 0
+    )
+    total_margin = used + available
+    util_pct = (used / total_margin * 100.0) if total_margin > 0 else 0.0
+
+    margin_summary = MarginSummary(
+        exchange="Zerodha",
+        currency="INR",
+        used=round(used, 2),
+        available=round(available, 2),
+        total=round(total_margin, 2),
+        utilization_pct=round(util_pct, 1),
+    )
+
+    pnl_summary = ExchangePnlSummary(
+        realized=round(total_realized, 2),
+        unrealized=round(total_unrealized, 2),
+        total=round(total_realized + total_unrealized, 2),
+        currency="INR",
+    )
+
+    holdings: list[HoldingItem] = []
+    for h in raw_holdings or []:
+        qty = float(h.get("quantity", 0) or 0) + float(h.get("t1_quantity", 0) or 0)
+        if qty <= 0:
+            continue
+        avg_price = float(h.get("average_price", 0) or 0)
+        ltp = float(h.get("last_price", 0) or 0)
+        invested = avg_price * qty
+        current = ltp * qty
+        overall_pnl = float(h.get("pnl", current - invested) or 0)
+        day_change = float(h.get("day_change", 0) or 0)
+        day_pnl = day_change * qty
+        pnl_pct = (overall_pnl / invested * 100.0) if invested > 0 else 0.0
+        holdings.append(
+            HoldingItem(
+                symbol=str(h.get("tradingsymbol", "")),
+                exchange=str(h.get("exchange", "NSE")),
+                quantity=qty,
+                average_price=round(avg_price, 2),
+                ltp=round(ltp, 2),
+                invested_value=round(invested, 2),
+                current_value=round(current, 2),
+                day_pnl=round(day_pnl, 2),
+                overall_pnl=round(overall_pnl, 2),
+                pnl_pct=round(pnl_pct, 2),
+            )
+        )
+
+    return (
+        ExchangeAuthStatus(exchange="Zerodha", status="Authenticated", detail="Connected"),
+        pnl_summary,
+        margin_summary,
+        positions,
+        holdings,
+        orders[:50],
+    )
+
+
+async def fetch_zerodha_data():
+    return await asyncio.to_thread(_fetch_zerodha_sync)
