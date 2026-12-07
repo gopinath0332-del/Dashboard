@@ -112,13 +112,15 @@ async def fetch_delta_data() -> tuple[
 
         total_realized += realized
         total_unrealized += unrealized
-        total_pnl = realized + unrealized
+        # Delta Exchange's Positions tab displays UPNL (unrealized_pnl) for open positions;
+        # realized_pnl on /v2/positions/margined reflects prior partial-close / cashflow history.
+        display_pnl = unrealized if size != 0 else realized
 
         entry_price = float(pos.get("entry_price", 0) or 0)
         mark_price = float(pos.get("mark_price", 0) or 0)
         liq_price = float(pos.get("liquidation_price", 0) or 0)
         margin = float(pos.get("margin", 0) or 0)
-        pnl_pct = (total_pnl / margin * 100.0) if margin > 0 else 0.0
+        pnl_pct = (display_pnl / margin * 100.0) if margin > 0 else 0.0
 
         positions.append(
             PositionItem(
@@ -129,17 +131,17 @@ async def fetch_delta_data() -> tuple[
                 symbol=str(pos.get("product_symbol", "")),
                 side="SHORT" if size < 0 else "LONG",
                 quantity=size,
-                entry_price=round(entry_price, 2),
-                ltp=round(mark_price, 2),
+                entry_price=round(entry_price, 6),
+                ltp=round(mark_price, 6),
                 notional_value=round(margin if margin > 0 else entry_price * abs(size), 2),
                 realized_pnl=round(realized, 2),
                 unrealized_pnl=round(unrealized, 2),
-                total_pnl=round(total_pnl, 2),
+                total_pnl=round(display_pnl, 2),
                 pnl_pct=round(pnl_pct, 2),
                 currency="USD",
                 leverage=float(pos.get("leverage", 0) or 0) or None,
-                mark_price=round(mark_price, 2) if mark_price else None,
-                liquidation_price=round(liq_price, 2) if liq_price else None,
+                mark_price=round(mark_price, 6) if mark_price else None,
+                liquidation_price=round(liq_price, 6) if liq_price else None,
             )
         )
 
