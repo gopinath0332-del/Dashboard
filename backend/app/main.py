@@ -18,6 +18,11 @@ from app.services.delta import fetch_delta_data
 from app.services.health import check_bots_health
 from app.services.mock_data import build_mock_dashboard
 from app.services.pnl_history import PnlHistoryStore
+from app.services.tunnel import (
+    check_and_notify_tunnel_url,
+    discover_cloudflare_url,
+    get_last_notified_url,
+)
 from app.services.zerodha import fetch_zerodha_data
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -73,6 +78,16 @@ async def _sample_pnl_loop() -> None:
         await asyncio.sleep(max(15, settings.pnl_sample_interval_seconds))
 
 
+async def _watch_cloudflare_tunnel_loop() -> None:
+    while True:
+        try:
+            await check_and_notify_tunnel_url()
+        except Exception:
+            logger.exception("Error in Cloudflare tunnel watcher")
+
+        await asyncio.sleep(max(10, settings.cloudflare_url_check_interval_seconds))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     logger.info(
@@ -80,12 +95,14 @@ async def lifespan(_app: FastAPI):
         "MOCK" if settings.mock_mode else "LIVE",
         settings.pnl_sample_interval_seconds,
     )
-    task = asyncio.create_task(_sample_pnl_loop())
+    pnl_task = asyncio.create_task(_sample_pnl_loop())
+    tunnel_task = asyncio.create_task(_watch_cloudflare_tunnel_loop())
     try:
         yield
     finally:
         logger.info("Shutting down Trading Command Center")
-        task.cancel()
+        pnl_task.cancel()
+        tunnel_task.cancel()
 
 
 app = FastAPI(title="Trading Command Center API", version="1.0.0", lifespan=lifespan)
@@ -93,7 +110,7 @@ app = FastAPI(title="Trading Command Center API", version="1.0.0", lifespan=life
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -101,6 +118,24 @@ app.add_middleware(
 @app.get("/api/health")
 async def api_health() -> dict[str, str]:
     return {"status": "ok", "mode": "MOCK" if settings.mock_mode else "LIVE"}
+
+
+@app.get("/api/tunnel")
+async def api_tunnel() -> dict[str, object]:
+    current_url = await discover_cloudflare_url()
+    return {
+        "url": current_url,
+        "last_notified_url": get_last_notified_url(),
+    }
+
+
+@app.post("/api/tunnel/notify")
+async def api_tunnel_notify() -> dict[str, object]:
+    url = await check_and_notify_tunnel_url(force=True)
+    return {
+        "url": url,
+        "notified": bool(url and get_last_notified_url() == url),
+    }
 
 
 @app.get("/api/dashboard", response_model=DashboardResponse)
