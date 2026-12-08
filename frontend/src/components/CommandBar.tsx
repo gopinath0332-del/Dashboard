@@ -1,4 +1,4 @@
-import { RefreshCw, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Volume2, VolumeX } from "lucide-react";
+import { Moon, RefreshCw, ShieldAlert, ShieldCheck, Sun, TrendingDown, TrendingUp, Volume2, VolumeX } from "lucide-react";
 import type { DashboardData, IndexQuote, MarginSummary } from "../types";
 import { formatCurrency, formatTime, pnlColorClass } from "../utils/format";
 
@@ -7,9 +7,11 @@ interface Props {
   loading: boolean;
   refreshInterval: number;
   soundEnabled: boolean;
+  theme: "dark" | "light";
   onRefresh: () => void;
   onChangeInterval: (sec: number) => void;
   onToggleSound: () => void;
+  onToggleTheme: () => void;
 }
 
 function authBadgeClass(status: string): string {
@@ -139,9 +141,11 @@ export function CommandBar({
   loading,
   refreshInterval,
   soundEnabled,
+  theme,
   onRefresh,
   onChangeInterval,
   onToggleSound,
+  onToggleTheme,
 }: Props) {
   const zerodhaMargin = data.margins.find((m) => m.exchange === "Zerodha");
   const deltaMargin = data.margins.find((m) => m.exchange === "Delta");
@@ -215,6 +219,15 @@ export function CommandBar({
             <option value={10}>10s</option>
             <option value={30}>30s</option>
           </select>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 transition hover:text-white"
+          >
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
 
           <button
             type="button"

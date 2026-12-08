@@ -5,6 +5,7 @@ import { formatCurrency } from "../utils/format";
 
 interface Props {
   points: PnlPoint[];
+  theme?: "dark" | "light";
 }
 
 function isInZerodhaMarketHours(iso: string): boolean {
@@ -16,7 +17,7 @@ function isInZerodhaMarketHours(iso: string): boolean {
   return mins >= 9 * 60 && mins <= 23 * 60 + 55;
 }
 
-export function PnlChart({ points }: Props) {
+export function PnlChart({ points, theme = "dark" }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selectedExchange, setSelectedExchange] = useState<"Zerodha" | "Delta">("Zerodha");
 
@@ -49,20 +50,21 @@ export function PnlChart({ points }: Props) {
     const el = containerRef.current;
     if (!el || filteredPoints.length === 0) return;
 
+    const isLight = theme === "light";
     const chart = createChart(el, {
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#94a3b8",
+        textColor: isLight ? "#475569" : "#94a3b8",
       },
       grid: {
-        vertLines: { color: "rgba(51, 65, 85, 0.35)" },
-        horzLines: { color: "rgba(51, 65, 85, 0.35)" },
+        vertLines: { color: isLight ? "rgba(148, 163, 184, 0.25)" : "rgba(51, 65, 85, 0.35)" },
+        horzLines: { color: isLight ? "rgba(148, 163, 184, 0.25)" : "rgba(51, 65, 85, 0.35)" },
       },
       rightPriceScale: {
-        borderColor: "rgba(51, 65, 85, 0.5)",
+        borderColor: isLight ? "rgba(148, 163, 184, 0.4)" : "rgba(51, 65, 85, 0.5)",
       },
       timeScale: {
-        borderColor: "rgba(51, 65, 85, 0.5)",
+        borderColor: isLight ? "rgba(148, 163, 184, 0.4)" : "rgba(51, 65, 85, 0.5)",
         timeVisible: true,
         secondsVisible: false,
       },
@@ -117,7 +119,7 @@ export function PnlChart({ points }: Props) {
       window.removeEventListener("resize", handleResize);
       chart.remove();
     };
-  }, [filteredPoints, selectedExchange]);
+  }, [filteredPoints, selectedExchange, theme]);
 
   const currency = selectedExchange === "Zerodha" ? "INR" : "USD";
 

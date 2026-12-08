@@ -35,8 +35,26 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [refreshInterval, setRefreshInterval] = useState<number>(10);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("dashboard-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
   const [activeTab, setActiveTab] = useState<TabKey>("POSITIONS");
   const prevRejectedRef = useRef<number>(0);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("light", theme === "light");
+    root.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem("dashboard-theme", theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true);
@@ -135,9 +153,11 @@ export function App() {
           loading={loading}
           refreshInterval={refreshInterval}
           soundEnabled={soundEnabled}
+          theme={theme}
           onRefresh={() => void fetchDashboard()}
           onChangeInterval={setRefreshInterval}
           onToggleSound={() => setSoundEnabled((v) => !v)}
+          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
         />
 
         {/* Clean Tab Navigation */}
@@ -182,7 +202,7 @@ export function App() {
         {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}
         {activeTab === "ANALYTICS" && (
           <div className="space-y-4">
-            <PnlChart points={data.pnl_history} />
+            <PnlChart points={data.pnl_history} theme={theme} />
             <AnalyticsPanels
               segments={data.segment_breakdown}
               margins={data.margins}
