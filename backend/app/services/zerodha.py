@@ -13,6 +13,7 @@ from app.models import (
     ExchangeAuthStatus,
     ExchangePnlSummary,
     HoldingItem,
+    IndexQuote,
     MarginSummary,
     OrderItem,
     PositionItem,
@@ -48,6 +49,7 @@ def _fetch_zerodha_sync() -> tuple[
     list[PositionItem],
     list[HoldingItem],
     list[OrderItem],
+    Optional[IndexQuote],
 ]:
     api_key, access_token = resolve_zerodha_credentials()
     if not api_key or not access_token:
@@ -63,6 +65,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
+            None,
         )
 
     kite = KiteConnect(api_key=api_key, timeout=8)
@@ -86,6 +89,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
+            None,
         )
     except KiteException as exc:
         logger.error("Zerodha KiteException: %s", exc)
@@ -100,6 +104,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
+            None,
         )
     except Exception as exc:
         logger.exception("Zerodha fetch failed unexpectedly: %s", exc)
@@ -114,7 +119,32 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
+            None,
         )
+
+    nifty_quote: Optional[IndexQuote] = None
+    try:
+        quotes = kite.quote(["NSE:NIFTY 50"])
+        n50 = quotes.get("NSE:NIFTY 50", {}) if isinstance(quotes, dict) else {}
+        if n50:
+            ltp = float(n50.get("last_price", 0) or 0)
+            ohlc = n50.get("ohlc", {}) or {}
+            prev_close = float(ohlc.get("close", 0) or 0)
+            net_change = float(n50.get("net_change", 0) or 0)
+            change = (ltp - prev_close) if prev_close > 0 else net_change
+            change_pct = (change / prev_close * 100.0) if prev_close > 0 else 0.0
+            nifty_quote = IndexQuote(
+                symbol="NIFTY 50",
+                ltp=round(ltp, 2),
+                change=round(change, 2),
+                change_pct=round(change_pct, 2),
+                open=round(float(ohlc.get("open", 0) or 0), 2),
+                high=round(float(ohlc.get("high", 0) or 0), 2),
+                low=round(float(ohlc.get("low", 0) or 0), 2),
+                prev_close=round(prev_close, 2),
+            )
+    except Exception as exc:
+        logger.debug("Could not fetch NIFTY 50 quote: %s", exc)
 
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
 
@@ -293,6 +323,7 @@ def _fetch_zerodha_sync() -> tuple[
         positions,
         holdings,
         orders[:50],
+        nifty_quote,
     )
 
 

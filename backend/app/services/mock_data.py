@@ -9,6 +9,7 @@ from app.models import (
     ExchangeAuthStatus,
     ExchangePnlSummary,
     HoldingItem,
+    IndexQuote,
     MarginSummary,
     OrderItem,
     PnlPoint,
@@ -267,6 +268,16 @@ def build_mock_dashboard() -> DashboardResponse:
             BotHealthItem(name="Zerodha-Stocks", service="zerodha-stocks", status="Running"),
             BotHealthItem(name="Delta-Crypto", service="delta-crypto", status="Running"),
         ],
+        nifty=IndexQuote(
+            symbol="NIFTY 50",
+            ltp=24582.45,
+            change=124.30,
+            change_pct=0.51,
+            open=24490.00,
+            high=24615.80,
+            low=24445.10,
+            prev_close=24458.15,
+        ),
         positions=positions,
         holdings=[
             HoldingItem(

@@ -108,7 +108,7 @@ async def get_dashboard() -> DashboardResponse:
     if settings.mock_mode:
         return build_mock_dashboard()
 
-    (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord), (d_auth, d_pnl, d_margin, d_pos, d_ord), bots = (
+    (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_nifty), (d_auth, d_pnl, d_margin, d_pos, d_ord), bots = (
         await asyncio.gather(
             fetch_zerodha_data(),
             fetch_delta_data(),
@@ -132,6 +132,7 @@ async def get_dashboard() -> DashboardResponse:
         auth_statuses=[z_auth, d_auth],
         zerodha_pnl=z_pnl,
         delta_pnl=d_pnl,
+        nifty=z_nifty,
         margins=margins,
         bot_health=bots,
         positions=all_positions,

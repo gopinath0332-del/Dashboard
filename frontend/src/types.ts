@@ -19,6 +19,17 @@ export interface ExchangePnlSummary {
   currency: "INR" | "USD";
 }
 
+export interface IndexQuote {
+  symbol: string;
+  ltp: number;
+  change: number;
+  change_pct: number;
+  open: number;
+  high: number;
+  low: number;
+  prev_close: number;
+}
+
 export interface MarginSummary {
   exchange: "Zerodha" | "Delta";
   currency: "INR" | "USD";
@@ -109,6 +120,7 @@ export interface DashboardData {
   auth_statuses: ExchangeAuthStatus[];
   zerodha_pnl: ExchangePnlSummary;
   delta_pnl: ExchangePnlSummary;
+  nifty?: IndexQuote | null;
   margins: MarginSummary[];
   bot_health: BotHealthItem[];
   positions: PositionItem[];

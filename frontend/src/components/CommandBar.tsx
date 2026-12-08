@@ -1,5 +1,5 @@
-import { RefreshCw, ShieldAlert, ShieldCheck, Volume2, VolumeX } from "lucide-react";
-import type { DashboardData, MarginSummary } from "../types";
+import { RefreshCw, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Volume2, VolumeX } from "lucide-react";
+import type { DashboardData, IndexQuote, MarginSummary } from "../types";
 import { formatCurrency, formatTime, pnlColorClass } from "../utils/format";
 
 interface Props {
@@ -22,6 +22,87 @@ function botDotClass(status: string): string {
   if (status === "Running") return "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]";
   if (status === "Stopped") return "bg-rose-500";
   return "bg-slate-500";
+}
+
+function formatIndexNumber(value: number): string {
+  return value.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function NiftyBanner({ nifty }: { nifty?: IndexQuote | null }) {
+  if (!nifty) return null;
+
+  const isUp = nifty.change > 0;
+  const isDown = nifty.change < 0;
+  const sign = isUp ? "+" : "";
+  const range = nifty.high - nifty.low;
+  const rangePct = range > 0 ? Math.min(100, Math.max(0, ((nifty.ltp - nifty.low) / range) * 100)) : 50;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="rounded-md border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider text-indigo-300">
+          {nifty.symbol}
+        </span>
+        <span className="text-2xl font-bold tracking-tight text-white">
+          {formatIndexNumber(nifty.ltp)}
+        </span>
+        <span
+          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${
+            isUp
+              ? "bg-emerald-500/15 text-emerald-400"
+              : isDown
+                ? "bg-rose-500/15 text-rose-400"
+                : "bg-slate-800 text-slate-300"
+          }`}
+        >
+          {isUp ? (
+            <TrendingUp className="h-3.5 w-3.5" />
+          ) : isDown ? (
+            <TrendingDown className="h-3.5 w-3.5" />
+          ) : null}
+          <span>
+            {sign}
+            {formatIndexNumber(nifty.change)} ({sign}
+            {nifty.change_pct.toFixed(2)}%)
+          </span>
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-5 text-xs text-slate-400">
+        <div>
+          <span className="text-slate-500">Open </span>
+          <strong className="text-slate-200">{formatIndexNumber(nifty.open)}</strong>
+        </div>
+        <div>
+          <span className="text-slate-500">High </span>
+          <strong className="text-emerald-400">{formatIndexNumber(nifty.high)}</strong>
+        </div>
+        <div>
+          <span className="text-slate-500">Low </span>
+          <strong className="text-rose-400">{formatIndexNumber(nifty.low)}</strong>
+        </div>
+        <div>
+          <span className="text-slate-500">Prev Close </span>
+          <strong className="text-slate-200">{formatIndexNumber(nifty.prev_close)}</strong>
+        </div>
+
+        {range > 0 && (
+          <div className="hidden items-center gap-2 sm:flex" title={`Day Range: ${formatIndexNumber(nifty.low)} – ${formatIndexNumber(nifty.high)}`}>
+            <span className="text-[11px] text-slate-500">Range</span>
+            <div className="relative h-1.5 w-24 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full rounded-full ${isDown ? "bg-rose-400" : "bg-emerald-400"}`}
+                style={{ width: `${rangePct}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MarginLine({ margin }: { margin?: MarginSummary }) {
@@ -159,6 +240,9 @@ export function CommandBar({
           </button>
         </div>
       </div>
+
+      {/* NIFTY 50 Index Strip */}
+      <NiftyBanner nifty={data.nifty} />
 
       {/* 2 Clear Exchange Summary Cards */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

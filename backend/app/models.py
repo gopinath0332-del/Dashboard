@@ -113,12 +113,24 @@ class ExchangePnlSummary(BaseModel):
     currency: Literal["INR", "USD"]
 
 
+class IndexQuote(BaseModel):
+    symbol: str
+    ltp: float
+    change: float
+    change_pct: float
+    open: float
+    high: float
+    low: float
+    prev_close: float
+
+
 class DashboardResponse(BaseModel):
     mode: Literal["LIVE", "MOCK"]
     updated_at: str
     auth_statuses: list[ExchangeAuthStatus]
     zerodha_pnl: ExchangePnlSummary
     delta_pnl: ExchangePnlSummary
+    nifty: Optional[IndexQuote] = None
     margins: list[MarginSummary]
     bot_health: list[BotHealthItem]
     positions: list[PositionItem]
