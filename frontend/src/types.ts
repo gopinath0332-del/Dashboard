@@ -45,6 +45,16 @@ export interface BotHealthItem {
   status: "Running" | "Stopped" | "Unknown";
 }
 
+export interface SystemHealth {
+  cpu_temp_c?: number | null;
+  ram_used_mb?: number | null;
+  ram_total_mb?: number | null;
+  ram_pct?: number | null;
+  load_1m?: number | null;
+  uptime_hours?: number | null;
+  tunnel_url?: string | null;
+}
+
 export interface PositionItem {
   id: string;
   exchange: "Zerodha" | "Delta";
@@ -132,6 +142,7 @@ export interface DashboardData {
   nifty?: IndexQuote | null;
   margins: MarginSummary[];
   bot_health: BotHealthItem[];
+  system_health?: SystemHealth | null;
   positions: PositionItem[];
   holdings: HoldingItem[];
   orders: OrderItem[];

@@ -79,6 +79,16 @@ class BotHealthItem(BaseModel):
     status: Literal["Running", "Stopped", "Unknown"]
 
 
+class SystemHealth(BaseModel):
+    cpu_temp_c: Optional[float] = None
+    ram_used_mb: Optional[float] = None
+    ram_total_mb: Optional[float] = None
+    ram_pct: Optional[float] = None
+    load_1m: Optional[float] = None
+    uptime_hours: Optional[float] = None
+    tunnel_url: Optional[str] = None
+
+
 class SegmentPnlItem(BaseModel):
     segment: str
     exchange: Literal["Zerodha", "Delta"]
@@ -142,6 +152,7 @@ class DashboardResponse(BaseModel):
     nifty: Optional[IndexQuote] = None
     margins: list[MarginSummary]
     bot_health: list[BotHealthItem]
+    system_health: Optional[SystemHealth] = None
     positions: list[PositionItem]
     holdings: list[HoldingItem] = []
     orders: list[OrderItem]

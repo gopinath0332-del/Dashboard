@@ -16,6 +16,7 @@ from app.models import (
     PnlPoint,
     PositionItem,
     SegmentPnlItem,
+    SystemHealth,
 )
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -269,6 +270,15 @@ def build_mock_dashboard() -> DashboardResponse:
             BotHealthItem(name="Zerodha-Stocks", service="zerodha-stocks", status="Running"),
             BotHealthItem(name="Delta-Crypto", service="delta-crypto", status="Running"),
         ],
+        system_health=SystemHealth(
+            cpu_temp_c=49.4,
+            ram_used_mb=1380,
+            ram_total_mb=4096,
+            ram_pct=33.7,
+            load_1m=0.42,
+            uptime_hours=18.5,
+            tunnel_url="https://demo-trading-pi.trycloudflare.com",
+        ),
         nifty=IndexQuote(
             symbol="NIFTY 50",
             ltp=24582.45,

@@ -15,7 +15,7 @@ from app.config import settings
 from app.logging_config import setup_logging
 from app.models import DashboardResponse, MarginSummary, SegmentPnlItem
 from app.services.delta import fetch_delta_data
-from app.services.health import check_bots_health
+from app.services.health import check_bots_health, get_system_health
 from app.services.mock_data import build_mock_dashboard
 from app.services.pnl_history import PnlHistoryStore
 from app.services.tunnel import (
@@ -143,12 +143,16 @@ async def get_dashboard() -> DashboardResponse:
     if settings.mock_mode:
         return build_mock_dashboard()
 
-    (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_nifty), (d_auth, d_pnl, d_margin, d_pos, d_ord), bots = (
-        await asyncio.gather(
-            fetch_zerodha_data(),
-            fetch_delta_data(),
-            check_bots_health(),
-        )
+    (
+        (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_nifty),
+        (d_auth, d_pnl, d_margin, d_pos, d_ord),
+        bots,
+        sys_health,
+    ) = await asyncio.gather(
+        fetch_zerodha_data(),
+        fetch_delta_data(),
+        check_bots_health(),
+        get_system_health(get_last_notified_url()),
     )
 
     margins: list[MarginSummary] = []
@@ -170,6 +174,7 @@ async def get_dashboard() -> DashboardResponse:
         nifty=z_nifty,
         margins=margins,
         bot_health=bots,
+        system_health=sys_health,
         positions=all_positions,
         holdings=z_holdings,
         orders=all_orders[:60],

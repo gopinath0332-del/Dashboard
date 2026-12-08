@@ -6,6 +6,7 @@ import { HoldingsTable } from "./components/HoldingsTable";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
+import { SystemHealthFooter } from "./components/SystemHealthFooter";
 import type { DashboardData } from "./types";
 
 type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
@@ -176,6 +177,8 @@ export function App() {
         {activeTab === "HISTORY" && (
           <DailyPnlHistory items={data.daily_pnl_history ?? []} />
         )}
+
+        <SystemHealthFooter health={data.system_health} />
       </div>
     </div>
   );
