@@ -1,19 +1,32 @@
-import type { MarginSummary, SegmentPnlItem } from "../types";
+import type { HoldingItem, MarginSummary, SegmentPnlItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
 
 interface Props {
   segments: SegmentPnlItem[];
   margins: MarginSummary[];
+  holdings?: HoldingItem[];
 }
 
-export function AnalyticsPanels({ segments, margins }: Props) {
+export function AnalyticsPanels({ segments, margins, holdings = [] }: Props) {
   const maxAbsInr = Math.max(
     1,
     ...segments.filter((s) => s.currency === "INR").map((s) => Math.abs(s.pnl))
   );
 
+  const zMargin = margins.find((m) => m.exchange === "Zerodha");
+  const holdingsValue = holdings.reduce((acc, h) => acc + h.current_value, 0);
+  const freeCash = zMargin?.available ?? 0;
+  const marginUsed = zMargin?.used ?? 0;
+  const totalCapital = freeCash + marginUsed + holdingsValue;
+
+  const allocBuckets = [
+    { label: "Free Cash", value: freeCash, color: "bg-sky-400", dot: "bg-sky-400" },
+    { label: "Margin Used", value: marginUsed, color: "bg-amber-400", dot: "bg-amber-400" },
+    { label: "Stock Holdings", value: holdingsValue, color: "bg-emerald-400", dot: "bg-emerald-400" },
+  ];
+
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* Segment Breakdown */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">Segment Breakdown</h2>
@@ -85,6 +98,53 @@ export function AnalyticsPanels({ segments, margins }: Props) {
             ))
           )}
         </div>
+      </div>
+
+      {/* Capital Allocation */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">Capital Allocation (INR)</h2>
+          <span className="text-xs font-medium text-slate-300">
+            {formatCurrency(totalCapital, "INR")}
+          </span>
+        </div>
+
+        {totalCapital <= 0 ? (
+          <p className="mt-3 text-xs text-slate-500">No capital allocation data available.</p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800">
+              {allocBuckets.map((b) =>
+                b.value > 0 ? (
+                  <div
+                    key={b.label}
+                    title={`${b.label}: ${formatCurrency(b.value, "INR")}`}
+                    className={`h-full ${b.color}`}
+                    style={{ width: `${(b.value / totalCapital) * 100}%` }}
+                  />
+                ) : null
+              )}
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              {allocBuckets.map((b) => {
+                const pct = totalCapital > 0 ? (b.value / totalCapital) * 100 : 0;
+                return (
+                  <div key={b.label} className="flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-slate-300">
+                      <span className={`h-2 w-2 rounded-full ${b.dot}`} />
+                      {b.label}
+                    </span>
+                    <span className="text-slate-200">
+                      {formatCurrency(b.value, "INR")}{" "}
+                      <span className="text-slate-500">({pct.toFixed(0)}%)</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

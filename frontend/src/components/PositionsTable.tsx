@@ -1,10 +1,19 @@
-import { useState } from "react";
-import { LayoutGrid, Table2 } from "lucide-react";
-import type { PositionItem } from "../types";
+import { useMemo, useState } from "react";
+import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
+import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
 
 interface Props {
   positions: PositionItem[];
+  orders?: OrderItem[];
+}
+
+function heatTileClass(pnlPct: number): string {
+  if (pnlPct >= 5) return "border-emerald-500/50 bg-emerald-950/70";
+  if (pnlPct > 0) return "border-emerald-500/30 bg-emerald-950/35";
+  if (pnlPct <= -5) return "border-rose-500/50 bg-rose-950/70";
+  if (pnlPct < 0) return "border-rose-500/30 bg-rose-950/35";
+  return "border-slate-800 bg-slate-950/60";
 }
 
 function PositionCard({ pos }: { pos: PositionItem }) {
@@ -116,13 +125,23 @@ function ExchangeSection({
   items,
   emptyText,
   viewMode,
+  showLiqColumn = false,
 }: {
   title: string;
   subtitle: string;
   items: PositionItem[];
   emptyText: string;
-  viewMode: "CARDS" | "TABLE";
+  viewMode: "CARDS" | "HEATMAP" | "TABLE";
+  showLiqColumn?: boolean;
 }) {
+  const totalInvested = items.reduce((acc, pos) => {
+    const inv =
+      pos.notional_value && pos.notional_value > 0
+        ? pos.notional_value
+        : Math.abs(pos.quantity) * pos.entry_price;
+    return acc + inv;
+  }, 0);
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
       <div className="mb-3">
@@ -141,6 +160,42 @@ function ExchangeSection({
             <PositionCard key={pos.id} pos={pos} />
           ))}
         </div>
+      ) : viewMode === "HEATMAP" ? (
+        <div className="flex flex-wrap gap-2.5">
+          {items.map((pos) => {
+            const inv =
+              pos.notional_value && pos.notional_value > 0
+                ? pos.notional_value
+                : Math.abs(pos.quantity) * pos.entry_price;
+            const weight = totalInvested > 0 ? inv / totalInvested : 1 / items.length;
+            const grow = Math.max(1, Math.round(weight * 100));
+            return (
+              <div
+                key={pos.id}
+                style={{ flexGrow: grow, flexBasis: "32%", minWidth: "180px" }}
+                className={`rounded-xl border p-3 transition hover:brightness-110 ${heatTileClass(
+                  pos.pnl_pct
+                )}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-white">{pos.symbol}</div>
+                    <div className="text-[10px] text-slate-400">
+                      {pos.side} · {pos.quantity} qty
+                    </div>
+                  </div>
+                  <span className={`shrink-0 text-xs font-bold ${pnlColorClass(pos.total_pnl)}`}>
+                    {pos.pnl_pct >= 0 ? "+" : ""}
+                    {pos.pnl_pct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className={`mt-2 text-lg font-bold ${pnlColorClass(pos.total_pnl)}`}>
+                  {formatCurrency(pos.total_pnl, pos.currency, true)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -151,6 +206,7 @@ function ExchangeSection({
                 <th className="pb-2 pr-2 text-right font-medium">Qty</th>
                 <th className="pb-2 pr-2 text-right font-medium">Invested</th>
                 <th className="pb-2 pr-2 text-right font-medium">Entry → LTP</th>
+                {showLiqColumn && <th className="pb-2 pr-2 text-right font-medium">Liq Buffer</th>}
                 <th className="pb-2 text-right font-medium">PnL</th>
               </tr>
             </thead>
@@ -160,6 +216,10 @@ function ExchangeSection({
                   pos.notional_value && pos.notional_value > 0
                     ? pos.notional_value
                     : Math.abs(pos.quantity) * pos.entry_price;
+                const liqDistPct =
+                  pos.liquidation_price && pos.ltp > 0
+                    ? Math.abs((pos.ltp - pos.liquidation_price) / pos.ltp) * 100
+                    : null;
                 return (
                   <tr key={pos.id} className="hover:bg-slate-800/30">
                     <td className="py-2.5 pr-2">
@@ -187,6 +247,39 @@ function ExchangeSection({
                         {formatCurrency(pos.ltp, pos.currency, false, true)}
                       </span>
                     </td>
+                    {showLiqColumn && (
+                      <td className="py-2.5 pr-2 text-right">
+                        {liqDistPct !== null ? (
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <span
+                              className={`text-[11px] font-medium ${
+                                liqDistPct < 10
+                                  ? "text-rose-400"
+                                  : liqDistPct < 25
+                                    ? "text-amber-400"
+                                    : "text-emerald-400"
+                              }`}
+                            >
+                              {liqDistPct.toFixed(1)}%
+                            </span>
+                            <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-800">
+                              <div
+                                className={`h-full rounded-full ${
+                                  liqDistPct < 10
+                                    ? "bg-rose-500"
+                                    : liqDistPct < 25
+                                      ? "bg-amber-400"
+                                      : "bg-emerald-500"
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(8, liqDistPct * 2))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-600">--</span>
+                        )}
+                      </td>
+                    )}
                     <td className={`py-2.5 text-right font-semibold ${pnlColorClass(pos.total_pnl)}`}>
                       <div>{formatCurrency(pos.total_pnl, pos.currency, true)}</div>
                       <div className="text-[11px] font-normal opacity-80">
@@ -205,13 +298,102 @@ function ExchangeSection({
   );
 }
 
-export function PositionsTable({ positions }: Props) {
-  const [viewMode, setViewMode] = useState<"CARDS" | "TABLE">("CARDS");
+export function PositionsTable({ positions, orders = [] }: Props) {
+  const [viewMode, setViewMode] = useState<"CARDS" | "HEATMAP" | "TABLE">("CARDS");
   const zerodhaPositions = positions.filter((p) => p.exchange === "Zerodha");
   const deltaPositions = positions.filter((p) => p.exchange === "Delta");
 
+  const pulse = useMemo(() => {
+    const sortedByPct = [...positions].sort((a, b) => b.pnl_pct - a.pnl_pct);
+    const best = sortedByPct[0] ?? null;
+    const worst = sortedByPct[sortedByPct.length - 1] ?? null;
+    const longs = positions.filter((p) => p.side === "LONG").length;
+    const shorts = positions.filter((p) => p.side === "SHORT").length;
+    const rejected = orders.filter((o) => o.is_rejected).length;
+    const filled = orders.length - rejected;
+    const fillRate = orders.length > 0 ? (filled / orders.length) * 100 : 100;
+    return { best, worst, longs, shorts, filled, rejected, fillRate };
+  }, [positions, orders]);
+
   return (
     <div className="space-y-3">
+      {/* Portfolio Pulse Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Top Gainer</span>
+            <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+          </div>
+          {pulse.best ? (
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="truncate text-xs font-bold text-white">{pulse.best.symbol}</span>
+              <span className={`text-sm font-bold ${pnlColorClass(pulse.best.total_pnl)}`}>
+                {formatCurrency(pulse.best.total_pnl, pulse.best.currency, true)}
+              </span>
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-slate-500">No active positions</div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Top Loser</span>
+            <TrendingDown className="h-3.5 w-3.5 text-rose-400" />
+          </div>
+          {pulse.worst ? (
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="truncate text-xs font-bold text-white">{pulse.worst.symbol}</span>
+              <span className={`text-sm font-bold ${pnlColorClass(pulse.worst.total_pnl)}`}>
+                {formatCurrency(pulse.worst.total_pnl, pulse.worst.currency, true)}
+              </span>
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-slate-500">No active positions</div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Long vs Short</span>
+            <span className="font-semibold text-slate-200">
+              {pulse.longs}L / {pulse.shorts}S
+            </span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            {positions.length > 0 && (
+              <div className="flex h-full w-full">
+                <div
+                  className="h-full bg-emerald-500"
+                  style={{ width: `${(pulse.longs / positions.length) * 100}%` }}
+                />
+                <div
+                  className="h-full bg-rose-500"
+                  style={{ width: `${(pulse.shorts / positions.length) * 100}%` }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Order Execution</span>
+            <span className="font-semibold text-slate-200">
+              {pulse.filled} OK · {pulse.rejected} Rej
+            </span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full rounded-full ${
+                pulse.rejected > 0 ? "bg-amber-400" : "bg-emerald-500"
+              }`}
+              style={{ width: `${pulse.fillRate}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="flex justify-end">
         <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
           <button
@@ -225,6 +407,18 @@ export function PositionsTable({ positions }: Props) {
           >
             <LayoutGrid className="h-3.5 w-3.5" />
             Cards
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("HEATMAP")}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+              viewMode === "HEATMAP"
+                ? "bg-slate-800 text-white"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5" />
+            Heatmap
           </button>
           <button
             type="button"
@@ -255,6 +449,7 @@ export function PositionsTable({ positions }: Props) {
           items={deltaPositions}
           emptyText="No open Delta positions."
           viewMode={viewMode}
+          showLiqColumn
         />
       </div>
     </div>

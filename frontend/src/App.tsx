@@ -8,6 +8,7 @@ import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
 import { SystemHealthFooter } from "./components/SystemHealthFooter";
 import type { DashboardData } from "./types";
+import { formatCurrency } from "./utils/format";
 
 type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
 
@@ -70,6 +71,15 @@ export function App() {
     }, refreshInterval * 1000);
     return () => window.clearInterval(timer);
   }, [refreshInterval, fetchDashboard]);
+
+  useEffect(() => {
+    if (!data) return;
+    const zPnl = formatCurrency(data.zerodha_pnl.total, "INR", true);
+    const niftyPart = data.nifty
+      ? ` | NIFTY ${data.nifty.ltp.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+      : "";
+    document.title = `${zPnl}${niftyPart} · Trading Dashboard`;
+  }, [data]);
 
   if (!data) {
     return (
@@ -165,13 +175,19 @@ export function App() {
         </div>
 
         {/* Active View */}
-        {activeTab === "POSITIONS" && <PositionsTable positions={data.positions} />}
+        {activeTab === "POSITIONS" && (
+          <PositionsTable positions={data.positions} orders={data.orders} />
+        )}
         {activeTab === "HOLDINGS" && <HoldingsTable holdings={data.holdings} />}
         {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}
         {activeTab === "ANALYTICS" && (
           <div className="space-y-4">
             <PnlChart points={data.pnl_history} />
-            <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
+            <AnalyticsPanels
+              segments={data.segment_breakdown}
+              margins={data.margins}
+              holdings={data.holdings}
+            />
           </div>
         )}
         {activeTab === "HISTORY" && (

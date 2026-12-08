@@ -92,49 +92,62 @@ export function HoldingsTable({ holdings }: Props) {
           No Zerodha stock holdings found.
         </div>
       ) : viewMode === "HEATMAP" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {holdings.map((h) => (
-            <div
-              key={`${h.exchange}-${h.symbol}`}
-              className={`rounded-xl border p-3.5 transition hover:brightness-110 ${heatTileClass(
-                h.pnl_pct
-              )}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-sm font-bold text-white">{h.symbol}</div>
-                  <div className="text-[11px] text-slate-400">
-                    {h.quantity} qty · LTP {formatCurrency(h.ltp, "INR")}
+        <div className="flex flex-wrap gap-2.5">
+          {[...holdings]
+            .sort((a, b) => b.current_value - a.current_value)
+            .map((h) => {
+              const weight = totalCurrent > 0 ? h.current_value / totalCurrent : 1 / holdings.length;
+              const grow = Math.max(1, Math.round(weight * 100));
+              const basisPct = Math.min(48, Math.max(18, Math.round(weight * 140)));
+              return (
+                <div
+                  key={`${h.exchange}-${h.symbol}`}
+                  style={{ flexGrow: grow, flexBasis: `${basisPct}%`, minWidth: "185px" }}
+                  className={`rounded-xl border p-3.5 transition hover:brightness-110 ${heatTileClass(
+                    h.pnl_pct
+                  )}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-bold text-white">{h.symbol}</span>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
+                          {(weight * 100).toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {h.quantity} qty · LTP {formatCurrency(h.ltp, "INR")}
+                      </div>
+                    </div>
+                    <span className={`text-xs font-bold ${pnlColorClass(h.overall_pnl)}`}>
+                      {h.pnl_pct >= 0 ? "+" : ""}
+                      {h.pnl_pct.toFixed(2)}%
+                    </span>
+                  </div>
+
+                  <div className={`mt-3 text-xl font-bold ${pnlColorClass(h.overall_pnl)}`}>
+                    {formatCurrency(h.overall_pnl, "INR", true)}
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-3 gap-1 border-t border-white/10 pt-2 text-[11px] text-slate-300">
+                    <div>
+                      <div className="text-[10px] text-slate-400">Inv</div>
+                      <div>{formatCurrency(h.invested_value, "INR")}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Current</div>
+                      <div className="font-medium text-white">{formatCurrency(h.current_value, "INR")}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-400">Day</div>
+                      <div className={pnlColorClass(h.day_pnl)}>
+                        {formatCurrency(h.day_pnl, "INR", true)}
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <span className={`text-xs font-bold ${pnlColorClass(h.overall_pnl)}`}>
-                  {h.pnl_pct >= 0 ? "+" : ""}
-                  {h.pnl_pct.toFixed(2)}%
-                </span>
-              </div>
-
-              <div className={`mt-3 text-xl font-bold ${pnlColorClass(h.overall_pnl)}`}>
-                {formatCurrency(h.overall_pnl, "INR", true)}
-              </div>
-
-              <div className="mt-2 grid grid-cols-3 gap-1 border-t border-white/10 pt-2 text-[11px] text-slate-300">
-                <div>
-                  <div className="text-[10px] text-slate-400">Inv</div>
-                  <div>{formatCurrency(h.invested_value, "INR")}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-400">Current</div>
-                  <div className="font-medium text-white">{formatCurrency(h.current_value, "INR")}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] text-slate-400">Day</div>
-                  <div className={pnlColorClass(h.day_pnl)}>
-                    {formatCurrency(h.day_pnl, "INR", true)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
+              );
+            })}
         </div>
       ) : (
         <div className="overflow-x-auto">
