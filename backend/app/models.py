@@ -93,6 +93,15 @@ class PnlPoint(BaseModel):
     delta_pnl: float
 
 
+class DailyPnlItem(BaseModel):
+    date: str
+    zerodha_pnl: float
+    delta_pnl: float
+    zerodha_peak: float = 0.0
+    delta_peak: float = 0.0
+    samples: int = 0
+
+
 class HoldingItem(BaseModel):
     symbol: str
     exchange: str
@@ -138,3 +147,4 @@ class DashboardResponse(BaseModel):
     orders: list[OrderItem]
     segment_breakdown: list[SegmentPnlItem]
     pnl_history: list[PnlPoint]
+    daily_pnl_history: list[DailyPnlItem] = []

@@ -175,6 +175,7 @@ async def get_dashboard() -> DashboardResponse:
         orders=all_orders[:60],
         segment_breakdown=_build_segment_breakdown(all_positions),
         pnl_history=history_store.get_today_history(),
+        daily_pnl_history=history_store.get_daily_history(settings.pnl_retention_days),
     )
 
 

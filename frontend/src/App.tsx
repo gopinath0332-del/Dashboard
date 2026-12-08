@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnalyticsPanels } from "./components/AnalyticsPanels";
 import { CommandBar } from "./components/CommandBar";
+import { DailyPnlHistory } from "./components/DailyPnlHistory";
 import { HoldingsTable } from "./components/HoldingsTable";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
 import type { DashboardData } from "./types";
 
-type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS";
+type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
 
 function playBeep() {
   try {
@@ -102,6 +103,11 @@ export function App() {
       alert: rejectedCount > 0,
     },
     { key: "ANALYTICS", label: "PnL Chart & Breakdown" },
+    {
+      key: "HISTORY",
+      label: "Daily History",
+      badge: data.daily_pnl_history?.length ?? 0,
+    },
   ];
 
   return (
@@ -166,6 +172,9 @@ export function App() {
             <PnlChart points={data.pnl_history} />
             <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
           </div>
+        )}
+        {activeTab === "HISTORY" && (
+          <DailyPnlHistory items={data.daily_pnl_history ?? []} />
         )}
       </div>
     </div>

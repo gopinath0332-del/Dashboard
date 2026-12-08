@@ -1,18 +1,53 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ColorType, createChart, type UTCTimestamp } from "lightweight-charts";
 import type { PnlPoint } from "../types";
+import { formatCurrency } from "../utils/format";
 
 interface Props {
   points: PnlPoint[];
+}
+
+function isInZerodhaMarketHours(iso: string): boolean {
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) return false;
+  // Shift to IST (+05:30) and inspect UTC fields
+  const ist = new Date(ms + 19800 * 1000);
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  return mins >= 9 * 60 && mins <= 23 * 60 + 55;
 }
 
 export function PnlChart({ points }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selectedExchange, setSelectedExchange] = useState<"Zerodha" | "Delta">("Zerodha");
 
+  const filteredPoints = useMemo(() => {
+    if (selectedExchange === "Delta") return points;
+    return points.filter((p) => isInZerodhaMarketHours(p.timestamp));
+  }, [points, selectedExchange]);
+
+  const { peakPnl, maxDrawdown } = useMemo(() => {
+    if (filteredPoints.length === 0) {
+      return { peakPnl: 0, maxDrawdown: 0 };
+    }
+    let runningPeak = -Infinity;
+    let maxPeak = -Infinity;
+    let maxDd = 0;
+    for (const p of filteredPoints) {
+      const val = selectedExchange === "Zerodha" ? p.zerodha_pnl : p.delta_pnl;
+      if (val > maxPeak) maxPeak = val;
+      if (val > runningPeak) runningPeak = val;
+      const dd = runningPeak - val;
+      if (dd > maxDd) maxDd = dd;
+    }
+    return {
+      peakPnl: maxPeak === -Infinity ? 0 : maxPeak,
+      maxDrawdown: maxDd,
+    };
+  }, [filteredPoints, selectedExchange]);
+
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!el || filteredPoints.length === 0) return;
 
     const chart = createChart(el, {
       layout: {
@@ -32,14 +67,14 @@ export function PnlChart({ points }: Props) {
         secondsVisible: false,
       },
       width: el.clientWidth,
-      height: 220,
+      height: 250,
     });
 
     const latestVal =
-      points.length > 0
+      filteredPoints.length > 0
         ? selectedExchange === "Zerodha"
-          ? points[points.length - 1].zerodha_pnl
-          : points[points.length - 1].delta_pnl
+          ? filteredPoints[filteredPoints.length - 1].zerodha_pnl
+          : filteredPoints[filteredPoints.length - 1].delta_pnl
         : 0;
     const positive = latestVal >= 0;
 
@@ -53,7 +88,7 @@ export function PnlChart({ points }: Props) {
     // Lightweight Charts expects ascending unique UNIX timestamps (seconds).
     // Shift by +19800s so time axis displays IST wall-clock time cleanly.
     const seen = new Set<number>();
-    const seriesData = points
+    const seriesData = filteredPoints
       .map((p) => {
         const unix = Math.floor(new Date(p.timestamp).getTime() / 1000) + 19800;
         return {
@@ -82,19 +117,35 @@ export function PnlChart({ points }: Props) {
       window.removeEventListener("resize", handleResize);
       chart.remove();
     };
-  }, [points, selectedExchange]);
+  }, [filteredPoints, selectedExchange]);
+
+  const currency = selectedExchange === "Zerodha" ? "INR" : "USD";
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Intraday MTM PnL Curve</h2>
-          <p className="text-xs text-slate-400">
-            {selectedExchange === "Zerodha"
-              ? "INR (09:00 – 23:55 IST)"
-              : "USD (Crypto 24/7)"}
-          </p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Intraday MTM PnL Curve</h2>
+            <p className="text-xs text-slate-400">
+              {selectedExchange === "Zerodha"
+                ? "INR (09:00 – 23:55 IST)"
+                : "USD (Crypto 24/7)"}
+            </p>
+          </div>
+
+          {filteredPoints.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                Peak: <strong>{formatCurrency(peakPnl, currency, true)}</strong>
+              </span>
+              <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
+                Max DD: <strong>-{formatCurrency(maxDrawdown, currency)}</strong>
+              </span>
+            </div>
+          )}
         </div>
+
         <div className="flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-xs">
           <button
             type="button"
@@ -121,9 +172,11 @@ export function PnlChart({ points }: Props) {
         </div>
       </div>
 
-      {points.length === 0 ? (
-        <div className="flex h-[220px] items-center justify-center text-xs text-slate-500">
-          Waiting for 60s PnL snapshots...
+      {filteredPoints.length === 0 ? (
+        <div className="flex h-[250px] items-center justify-center text-xs text-slate-500">
+          {selectedExchange === "Zerodha"
+            ? "Waiting for Zerodha market hours (09:00 – 23:55 IST) PnL snapshots..."
+            : "Waiting for 60s PnL snapshots..."}
         </div>
       ) : (
         <div ref={containerRef} className="w-full" />

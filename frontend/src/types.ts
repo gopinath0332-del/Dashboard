@@ -114,6 +114,15 @@ export interface PnlPoint {
   delta_pnl: number;
 }
 
+export interface DailyPnlItem {
+  date: string;
+  zerodha_pnl: number;
+  delta_pnl: number;
+  zerodha_peak?: number;
+  delta_peak?: number;
+  samples?: number;
+}
+
 export interface DashboardData {
   mode: "LIVE" | "MOCK";
   updated_at: string;
@@ -128,4 +137,5 @@ export interface DashboardData {
   orders: OrderItem[];
   segment_breakdown: SegmentPnlItem[];
   pnl_history: PnlPoint[];
+  daily_pnl_history?: DailyPnlItem[];
 }

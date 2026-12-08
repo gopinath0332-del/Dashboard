@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.config import settings
-from app.models import PnlPoint
+from app.models import DailyPnlItem, PnlPoint
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -67,6 +67,46 @@ class PnlHistoryStore:
             ).fetchall()
         return [
             PnlPoint(timestamp=r[0], zerodha_pnl=r[1], delta_pnl=r[2])
+            for r in rows
+        ]
+
+    def get_daily_history(self, days: int = 90) -> list[DailyPnlItem]:
+        cutoff = (datetime.now(IST) - timedelta(days=days)).strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    s.trade_date,
+                    s.zerodha_pnl,
+                    s.delta_pnl,
+                    agg.z_peak,
+                    agg.d_peak,
+                    agg.cnt
+                FROM pnl_snapshots s
+                INNER JOIN (
+                    SELECT
+                        trade_date,
+                        MAX(id) AS max_id,
+                        MAX(zerodha_pnl) AS z_peak,
+                        MAX(delta_pnl) AS d_peak,
+                        COUNT(*) AS cnt
+                    FROM pnl_snapshots
+                    WHERE trade_date >= ?
+                    GROUP BY trade_date
+                ) agg ON s.id = agg.max_id
+                ORDER BY s.trade_date ASC;
+                """,
+                (cutoff,),
+            ).fetchall()
+        return [
+            DailyPnlItem(
+                date=r[0],
+                zerodha_pnl=round(float(r[1]), 2),
+                delta_pnl=round(float(r[2]), 2),
+                zerodha_peak=round(float(r[3]), 2),
+                delta_peak=round(float(r[4]), 2),
+                samples=int(r[5]),
+            )
             for r in rows
         ]
 

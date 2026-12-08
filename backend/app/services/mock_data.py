@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.models import (
     BotHealthItem,
+    DailyPnlItem,
     DashboardResponse,
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -313,4 +314,15 @@ def build_mock_dashboard() -> DashboardResponse:
             SegmentPnlItem(segment="CRYPTO", exchange="Delta", currency="USD", pnl=230.5, position_count=2),
         ],
         pnl_history=pnl_history,
+        daily_pnl_history=[
+            DailyPnlItem(
+                date=(now - timedelta(days=offset)).strftime("%Y-%m-%d"),
+                zerodha_pnl=round(math.sin(offset * 0.7) * 8500 + 2100, 2),
+                delta_pnl=round(math.cos(offset * 0.5) * 180 + 45, 2),
+                zerodha_peak=round(abs(math.sin(offset * 0.7) * 9500) + 3200, 2),
+                delta_peak=round(abs(math.cos(offset * 0.5) * 210) + 60, 2),
+                samples=420,
+            )
+            for offset in range(29, -1, -1)
+        ],
     )
