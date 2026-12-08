@@ -13,7 +13,7 @@ export function AnalyticsPanels({ segments, margins }: Props) {
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {/* Segment Breakdown */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">Segment Breakdown</h2>

@@ -105,8 +105,8 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 p-3 text-slate-100 md:p-5">
-      <div className="mx-auto max-w-[1600px] space-y-4">
+    <div className="min-h-screen bg-slate-950 p-3 text-slate-100 md:p-4">
+      <div className="w-full space-y-4">
         {error && (
           <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-2 text-xs text-rose-200">
             Last refresh failed ({error}) — showing cached snapshot.
@@ -162,13 +162,9 @@ export function App() {
         {activeTab === "HOLDINGS" && <HoldingsTable holdings={data.holdings} />}
         {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}
         {activeTab === "ANALYTICS" && (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="lg:col-span-8">
-              <PnlChart points={data.pnl_history} />
-            </div>
-            <div className="lg:col-span-4">
-              <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
-            </div>
+          <div className="space-y-4">
+            <PnlChart points={data.pnl_history} />
+            <AnalyticsPanels segments={data.segment_breakdown} margins={data.margins} />
           </div>
         )}
       </div>
