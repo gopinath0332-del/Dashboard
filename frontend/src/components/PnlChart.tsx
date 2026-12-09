@@ -72,18 +72,14 @@ export function PnlChart({ points, theme = "dark" }: Props) {
       height: 250,
     });
 
-    const latestVal =
-      filteredPoints.length > 0
-        ? selectedExchange === "Zerodha"
-          ? filteredPoints[filteredPoints.length - 1].zerodha_pnl
-          : filteredPoints[filteredPoints.length - 1].delta_pnl
-        : 0;
-    const positive = latestVal >= 0;
-
-    const series = chart.addAreaSeries({
-      lineColor: positive ? "#34d399" : "#fb7185",
-      topColor: positive ? "rgba(52, 211, 153, 0.32)" : "rgba(251, 113, 133, 0.32)",
-      bottomColor: "rgba(15, 23, 42, 0.0)",
+    const series = chart.addBaselineSeries({
+      baseValue: { type: "price", price: 0 },
+      topLineColor: "#34d399",
+      topFillColor1: "rgba(52, 211, 153, 0.32)",
+      topFillColor2: "rgba(52, 211, 153, 0.02)",
+      bottomLineColor: "#fb7185",
+      bottomFillColor1: "rgba(251, 113, 133, 0.02)",
+      bottomFillColor2: "rgba(251, 113, 133, 0.32)",
       lineWidth: 2,
     });
 
