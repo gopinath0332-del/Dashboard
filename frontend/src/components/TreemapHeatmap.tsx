@@ -28,20 +28,28 @@ interface TreemapHeatmapProps {
   items: TreemapItem[];
   height?: number;
   emptyText?: string;
+  hintText?: string;
+  colorScale?: "day" | "overall";
 }
 
 /**
  * TradingView-inspired color ramp based on percentage change.
  */
-function getTileColors(pct: number): { bg: string; hoverBorder: string } {
-  if (pct >= 6) return { bg: "#089981", hoverBorder: "#6ee7b7" };
-  if (pct >= 3) return { bg: "#0d7c5f", hoverBorder: "#6ee7b7" };
-  if (pct >= 1) return { bg: "#135d47", hoverBorder: "#34d399" };
-  if (pct > 0.05) return { bg: "#144235", hoverBorder: "#34d399" };
-  if (pct <= -6) return { bg: "#f23645", hoverBorder: "#fda4af" };
-  if (pct <= -3) return { bg: "#b92432", hoverBorder: "#fda4af" };
-  if (pct <= -1) return { bg: "#83202a", hoverBorder: "#fb7185" };
-  if (pct < -0.05) return { bg: "#571c24", hoverBorder: "#fb7185" };
+function getTileColors(
+  pct: number,
+  colorScale: "day" | "overall" = "day"
+): { bg: string; hoverBorder: string } {
+  const [t1, t2, t3, t4] =
+    colorScale === "overall" ? [0.5, 5, 12, 20] : [0.05, 1, 3, 6];
+
+  if (pct >= t4) return { bg: "#089981", hoverBorder: "#6ee7b7" };
+  if (pct >= t3) return { bg: "#0d7c5f", hoverBorder: "#6ee7b7" };
+  if (pct >= t2) return { bg: "#135d47", hoverBorder: "#34d399" };
+  if (pct > t1) return { bg: "#144235", hoverBorder: "#34d399" };
+  if (pct <= -t4) return { bg: "#f23645", hoverBorder: "#fda4af" };
+  if (pct <= -t3) return { bg: "#b92432", hoverBorder: "#fda4af" };
+  if (pct <= -t2) return { bg: "#83202a", hoverBorder: "#fb7185" };
+  if (pct < -t1) return { bg: "#571c24", hoverBorder: "#fb7185" };
   return { bg: "#2a2e39", hoverBorder: "#94a3b8" };
 }
 
@@ -139,20 +147,33 @@ function squarify<T extends { weight: number }>(items: T[], rect: Rect): LayoutN
   return result;
 }
 
-const LEGEND_STEPS = [
-  { label: "-5%", bg: "#f23645" },
-  { label: "-3%", bg: "#b92432" },
-  { label: "-1%", bg: "#83202a" },
-  { label: "0%", bg: "#2a2e39" },
-  { label: "+1%", bg: "#135d47" },
-  { label: "+3%", bg: "#0d7c5f" },
-  { label: "+5%", bg: "#089981" },
-];
+const LEGEND_STEPS_BY_SCALE = {
+  day: [
+    { label: "-6%", bg: "#f23645" },
+    { label: "-3%", bg: "#b92432" },
+    { label: "-1%", bg: "#83202a" },
+    { label: "0%", bg: "#2a2e39" },
+    { label: "+1%", bg: "#135d47" },
+    { label: "+3%", bg: "#0d7c5f" },
+    { label: "+6%", bg: "#089981" },
+  ],
+  overall: [
+    { label: "-20%", bg: "#f23645" },
+    { label: "-12%", bg: "#b92432" },
+    { label: "-5%", bg: "#83202a" },
+    { label: "0%", bg: "#2a2e39" },
+    { label: "+5%", bg: "#135d47" },
+    { label: "+12%", bg: "#0d7c5f" },
+    { label: "+20%", bg: "#089981" },
+  ],
+} as const;
 
 export function TreemapHeatmap({
   items,
   height = 500,
   emptyText = "No items to display.",
+  hintText,
+  colorScale = "day",
 }: TreemapHeatmapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: height });
@@ -265,13 +286,13 @@ export function TreemapHeatmap({
             <span className="text-slate-400">
               {showGroupHeaders
                 ? "Click a group header to zoom in · Hover any tile for details"
-                : "Sized by value · Colored by % change"}
+                : hintText ?? "Sized by value · Colored by % change"}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1">
-          {LEGEND_STEPS.map((step) => (
+          {LEGEND_STEPS_BY_SCALE[colorScale].map((step) => (
             <div key={step.label} className="flex flex-col items-center gap-0.5">
               <span
                 className="h-2.5 w-6 rounded-[2px]"
@@ -317,7 +338,7 @@ export function TreemapHeatmap({
 
         {/* Leaf tiles */}
         {layout.tiles.map(({ item, rect }) => {
-          const { bg, hoverBorder } = getTileColors(item.changePct);
+          const { bg, hoverBorder } = getTileColors(item.changePct, colorScale);
           const isHovered = hovered?.item.id === item.id;
           const minDim = Math.min(rect.w, rect.h);
 

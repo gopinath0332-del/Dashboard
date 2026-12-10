@@ -4,12 +4,31 @@ import type { HoldingItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
+type HeatmapSizeBy = "CURRENT" | "INVESTED" | "DAY_PNL" | "OVERALL_PNL";
+type HeatmapColorBy = "OVERALL" | "DAY";
+type HeatmapGroupBy = "NONE" | "EXCHANGE";
+
+const SIZE_BY_LABELS: Record<HeatmapSizeBy, string> = {
+  CURRENT: "Current Value",
+  INVESTED: "Invested",
+  DAY_PNL: "|Day PnL|",
+  OVERALL_PNL: "|Overall PnL|",
+};
+
+const COLOR_BY_LABELS: Record<HeatmapColorBy, string> = {
+  OVERALL: "Overall %",
+  DAY: "Day %",
+};
+
 interface Props {
   holdings: HoldingItem[];
 }
 
 export function HoldingsTable({ holdings }: Props) {
   const [viewMode, setViewMode] = useState<"HEATMAP" | "TABLE">("HEATMAP");
+  const [sizeBy, setSizeBy] = useState<HeatmapSizeBy>("OVERALL_PNL");
+  const [colorBy, setColorBy] = useState<HeatmapColorBy>("OVERALL");
+  const [groupBy, setGroupBy] = useState<HeatmapGroupBy>("NONE");
 
   const totalInvested = holdings.reduce((acc, h) => acc + h.invested_value, 0);
   const totalCurrent = holdings.reduce((acc, h) => acc + h.current_value, 0);
@@ -21,13 +40,27 @@ export function HoldingsTable({ holdings }: Props) {
       holdings.map((h) => {
         const weightPct =
           totalCurrent > 0 ? ((h.current_value / totalCurrent) * 100).toFixed(1) : "0.0";
+        const prevValue = h.current_value - h.day_pnl;
+        const dayPct = prevValue > 0 ? (h.day_pnl / prevValue) * 100 : 0;
+
+        let tileValue = h.current_value;
+        if (sizeBy === "INVESTED") tileValue = h.invested_value;
+        else if (sizeBy === "DAY_PNL") tileValue = Math.abs(h.day_pnl);
+        else if (sizeBy === "OVERALL_PNL") tileValue = Math.abs(h.overall_pnl);
+
+        const isDayColor = colorBy === "DAY";
+        const activeChangePct = isDayColor ? dayPct : h.pnl_pct;
+        const activePnlText = isDayColor
+          ? formatCurrency(h.day_pnl, "INR", true)
+          : formatCurrency(h.overall_pnl, "INR", true);
+
         return {
           id: `${h.exchange}-${h.symbol}`,
           label: h.symbol,
-          group: h.exchange || "Holdings",
-          value: Math.max(h.current_value, h.invested_value, 1),
-          changePct: h.pnl_pct,
-          primaryText: formatCurrency(h.overall_pnl, "INR", true),
+          group: groupBy === "EXCHANGE" ? h.exchange || "Holdings" : "All Holdings",
+          value: Math.max(tileValue, 1),
+          changePct: activeChangePct,
+          primaryText: `${activePnlText} · ${weightPct}% wt`,
           subtitle: `${h.quantity} qty · LTP ${formatCurrency(h.ltp, "INR")}`,
           tooltipRows: [
             { label: "Exchange", value: h.exchange },
@@ -38,18 +71,18 @@ export function HoldingsTable({ holdings }: Props) {
             { label: "Current", value: formatCurrency(h.current_value, "INR") },
             {
               label: "Day PnL",
-              value: formatCurrency(h.day_pnl, "INR", true),
+              value: `${formatCurrency(h.day_pnl, "INR", true)} (${dayPct >= 0 ? "+" : ""}${dayPct.toFixed(2)}%)`,
               tone: h.day_pnl >= 0 ? "pos" : "neg",
             },
             {
               label: "Overall PnL",
-              value: formatCurrency(h.overall_pnl, "INR", true),
+              value: `${formatCurrency(h.overall_pnl, "INR", true)} (${h.pnl_pct >= 0 ? "+" : ""}${h.pnl_pct.toFixed(2)}%)`,
               tone: h.overall_pnl >= 0 ? "pos" : "neg",
             },
           ],
         };
       }),
-    [holdings, totalCurrent]
+    [holdings, totalCurrent, sizeBy, colorBy, groupBy]
   );
 
   return (
@@ -121,11 +154,82 @@ export function HoldingsTable({ holdings }: Props) {
           No Zerodha stock holdings found.
         </div>
       ) : viewMode === "HEATMAP" ? (
-        <TreemapHeatmap
-          items={treemapItems}
-          height={480}
-          emptyText="No Zerodha stock holdings found."
-        />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">Size:</span>
+              <div className="inline-flex rounded-md border border-slate-800 bg-slate-950 p-0.5">
+                {(Object.keys(SIZE_BY_LABELS) as HeatmapSizeBy[]).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setSizeBy(opt)}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      sizeBy === opt
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {SIZE_BY_LABELS[opt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">Color:</span>
+              <div className="inline-flex rounded-md border border-slate-800 bg-slate-950 p-0.5">
+                {(Object.keys(COLOR_BY_LABELS) as HeatmapColorBy[]).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setColorBy(opt)}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      colorBy === opt
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {COLOR_BY_LABELS[opt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">Group:</span>
+              <div className="inline-flex rounded-md border border-slate-800 bg-slate-950 p-0.5">
+                {(
+                  [
+                    ["NONE", "All"],
+                    ["EXCHANGE", "Exchange"],
+                  ] as const
+                ).map(([opt, label]) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setGroupBy(opt)}
+                    className={`rounded px-2 py-0.5 font-medium transition ${
+                      groupBy === opt
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <TreemapHeatmap
+            items={treemapItems}
+            height={480}
+            emptyText="No Zerodha stock holdings found."
+            colorScale={colorBy === "DAY" ? "day" : "overall"}
+            hintText={`Sized by ${SIZE_BY_LABELS[sizeBy]} · Colored by ${COLOR_BY_LABELS[colorBy]}`}
+          />
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
