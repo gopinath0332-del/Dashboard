@@ -17,6 +17,7 @@ logger = logging.getLogger("dashboard.tunnel")
 
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
 _last_notified_url: Optional[str] = None
+_warned_missing_url: bool = False
 
 
 def _state_file_path() -> Path:
@@ -185,10 +186,19 @@ async def send_discord_tunnel_notification(url: str) -> bool:
 
 async def check_and_notify_tunnel_url(force: bool = False) -> Optional[str]:
     """Check current Cloudflare URL and notify Discord if it changed (or if force=True)."""
+    global _warned_missing_url
+
     current_url = await discover_cloudflare_url()
     if not current_url:
+        if not _warned_missing_url:
+            logger.warning(
+                "Cloudflare tunnel URL not found via metrics (%s), journalctl, or log files",
+                settings.cloudflare_metrics_url,
+            )
+            _warned_missing_url = True
         return None
 
+    _warned_missing_url = False
     last_url = get_last_notified_url()
     if force or current_url != last_url:
         sent = await send_discord_tunnel_notification(current_url)

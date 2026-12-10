@@ -17,5 +17,4 @@ cd "${REPO_DIR}/backend"
 ./.venv/bin/pip install -r requirements.txt
 
 echo "[3/3] Restarting service..."
-sudo systemctl restart trading-dashboard
-sudo systemctl status trading-dashboard --no-pager
+bash "${REPO_DIR}/deploy/restart.sh"
