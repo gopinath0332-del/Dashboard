@@ -1,18 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LayoutGrid, Table2 } from "lucide-react";
 import type { HoldingItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
+import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
   holdings: HoldingItem[];
-}
-
-function heatTileClass(pnlPct: number): string {
-  if (pnlPct >= 5) return "border-emerald-500/50 bg-emerald-950/70";
-  if (pnlPct > 0) return "border-emerald-500/30 bg-emerald-950/35";
-  if (pnlPct <= -5) return "border-rose-500/50 bg-rose-950/70";
-  if (pnlPct < 0) return "border-rose-500/30 bg-rose-950/35";
-  return "border-slate-800 bg-slate-950/60";
 }
 
 export function HoldingsTable({ holdings }: Props) {
@@ -22,6 +15,42 @@ export function HoldingsTable({ holdings }: Props) {
   const totalCurrent = holdings.reduce((acc, h) => acc + h.current_value, 0);
   const totalDayPnl = holdings.reduce((acc, h) => acc + h.day_pnl, 0);
   const totalOverallPnl = holdings.reduce((acc, h) => acc + h.overall_pnl, 0);
+
+  const treemapItems = useMemo<TreemapItem[]>(
+    () =>
+      holdings.map((h) => {
+        const weightPct =
+          totalCurrent > 0 ? ((h.current_value / totalCurrent) * 100).toFixed(1) : "0.0";
+        return {
+          id: `${h.exchange}-${h.symbol}`,
+          label: h.symbol,
+          group: h.exchange || "Holdings",
+          value: Math.max(h.current_value, h.invested_value, 1),
+          changePct: h.pnl_pct,
+          primaryText: formatCurrency(h.overall_pnl, "INR", true),
+          subtitle: `${h.quantity} qty · LTP ${formatCurrency(h.ltp, "INR")}`,
+          tooltipRows: [
+            { label: "Exchange", value: h.exchange },
+            { label: "Weight", value: `${weightPct}%` },
+            { label: "Qty / Avg", value: `${h.quantity} · ${formatCurrency(h.average_price, "INR")}` },
+            { label: "LTP", value: formatCurrency(h.ltp, "INR") },
+            { label: "Invested", value: formatCurrency(h.invested_value, "INR") },
+            { label: "Current", value: formatCurrency(h.current_value, "INR") },
+            {
+              label: "Day PnL",
+              value: formatCurrency(h.day_pnl, "INR", true),
+              tone: h.day_pnl >= 0 ? "pos" : "neg",
+            },
+            {
+              label: "Overall PnL",
+              value: formatCurrency(h.overall_pnl, "INR", true),
+              tone: h.overall_pnl >= 0 ? "pos" : "neg",
+            },
+          ],
+        };
+      }),
+    [holdings, totalCurrent]
+  );
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
@@ -92,63 +121,11 @@ export function HoldingsTable({ holdings }: Props) {
           No Zerodha stock holdings found.
         </div>
       ) : viewMode === "HEATMAP" ? (
-        <div className="flex flex-wrap gap-2.5">
-          {[...holdings]
-            .sort((a, b) => b.current_value - a.current_value)
-            .map((h) => {
-              const weight = totalCurrent > 0 ? h.current_value / totalCurrent : 1 / holdings.length;
-              const grow = Math.max(1, Math.round(weight * 100));
-              const basisPct = Math.min(48, Math.max(18, Math.round(weight * 140)));
-              return (
-                <div
-                  key={`${h.exchange}-${h.symbol}`}
-                  style={{ flexGrow: grow, flexBasis: `${basisPct}%`, minWidth: "185px" }}
-                  className={`rounded-xl border p-3.5 transition hover:brightness-110 ${heatTileClass(
-                    h.pnl_pct
-                  )}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold text-white">{h.symbol}</span>
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                          {(weight * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        {h.quantity} qty · LTP {formatCurrency(h.ltp, "INR")}
-                      </div>
-                    </div>
-                    <span className={`text-xs font-bold ${pnlColorClass(h.overall_pnl)}`}>
-                      {h.pnl_pct >= 0 ? "+" : ""}
-                      {h.pnl_pct.toFixed(2)}%
-                    </span>
-                  </div>
-
-                  <div className={`mt-3 text-xl font-bold ${pnlColorClass(h.overall_pnl)}`}>
-                    {formatCurrency(h.overall_pnl, "INR", true)}
-                  </div>
-
-                  <div className="mt-2 grid grid-cols-3 gap-1 border-t border-white/10 pt-2 text-[11px] text-slate-300">
-                    <div>
-                      <div className="text-[10px] text-slate-400">Inv</div>
-                      <div>{formatCurrency(h.invested_value, "INR")}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">Current</div>
-                      <div className="font-medium text-white">{formatCurrency(h.current_value, "INR")}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] text-slate-400">Day</div>
-                      <div className={pnlColorClass(h.day_pnl)}>
-                        {formatCurrency(h.day_pnl, "INR", true)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-        </div>
+        <TreemapHeatmap
+          items={treemapItems}
+          height={480}
+          emptyText="No Zerodha stock holdings found."
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

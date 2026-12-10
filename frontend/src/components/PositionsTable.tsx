@@ -2,18 +2,11 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
+import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
   positions: PositionItem[];
   orders?: OrderItem[];
-}
-
-function heatTileClass(pnlPct: number): string {
-  if (pnlPct >= 5) return "border-emerald-500/50 bg-emerald-950/70";
-  if (pnlPct > 0) return "border-emerald-500/30 bg-emerald-950/35";
-  if (pnlPct <= -5) return "border-rose-500/50 bg-rose-950/70";
-  if (pnlPct < 0) return "border-rose-500/30 bg-rose-950/35";
-  return "border-slate-800 bg-slate-950/60";
 }
 
 function PositionCard({ pos }: { pos: PositionItem }) {
@@ -142,6 +135,40 @@ function ExchangeSection({
     return acc + inv;
   }, 0);
 
+  const treemapItems = useMemo<TreemapItem[]>(
+    () =>
+      items.map((pos) => {
+        const inv =
+          pos.notional_value && pos.notional_value > 0
+            ? pos.notional_value
+            : Math.abs(pos.quantity) * pos.entry_price;
+        const weightPct = totalInvested > 0 ? ((inv / totalInvested) * 100).toFixed(1) : "0.0";
+        return {
+          id: pos.id,
+          label: pos.symbol,
+          group: pos.segment || pos.exchange,
+          value: Math.max(inv, 1),
+          changePct: pos.pnl_pct,
+          primaryText: formatCurrency(pos.total_pnl, pos.currency, true),
+          subtitle: `${pos.side} · ${pos.quantity} qty`,
+          tooltipRows: [
+            { label: "Segment", value: `${pos.segment}${pos.product ? ` · ${pos.product}` : ""}` },
+            { label: "Side / Qty", value: `${pos.side} · ${pos.quantity}` },
+            { label: "Weight", value: `${weightPct}%` },
+            { label: "Entry", value: formatCurrency(pos.entry_price, pos.currency, false, true) },
+            { label: "LTP", value: formatCurrency(pos.ltp, pos.currency, false, true) },
+            { label: "Invested", value: formatCurrency(inv, pos.currency) },
+            {
+              label: "Total PnL",
+              value: formatCurrency(pos.total_pnl, pos.currency, true),
+              tone: pos.total_pnl >= 0 ? "pos" : "neg",
+            },
+          ],
+        };
+      }),
+    [items, totalInvested]
+  );
+
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
       <div className="mb-3">
@@ -161,41 +188,7 @@ function ExchangeSection({
           ))}
         </div>
       ) : viewMode === "HEATMAP" ? (
-        <div className="flex flex-wrap gap-2.5">
-          {items.map((pos) => {
-            const inv =
-              pos.notional_value && pos.notional_value > 0
-                ? pos.notional_value
-                : Math.abs(pos.quantity) * pos.entry_price;
-            const weight = totalInvested > 0 ? inv / totalInvested : 1 / items.length;
-            const grow = Math.max(1, Math.round(weight * 100));
-            return (
-              <div
-                key={pos.id}
-                style={{ flexGrow: grow, flexBasis: "32%", minWidth: "180px" }}
-                className={`rounded-xl border p-3 transition hover:brightness-110 ${heatTileClass(
-                  pos.pnl_pct
-                )}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-bold text-white">{pos.symbol}</div>
-                    <div className="text-[10px] text-slate-400">
-                      {pos.side} · {pos.quantity} qty
-                    </div>
-                  </div>
-                  <span className={`shrink-0 text-xs font-bold ${pnlColorClass(pos.total_pnl)}`}>
-                    {pos.pnl_pct >= 0 ? "+" : ""}
-                    {pos.pnl_pct.toFixed(1)}%
-                  </span>
-                </div>
-                <div className={`mt-2 text-lg font-bold ${pnlColorClass(pos.total_pnl)}`}>
-                  {formatCurrency(pos.total_pnl, pos.currency, true)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <TreemapHeatmap items={treemapItems} height={380} emptyText={emptyText} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
