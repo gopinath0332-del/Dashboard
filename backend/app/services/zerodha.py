@@ -187,8 +187,9 @@ def _fetch_zerodha_sync() -> tuple[
         total_realized += realized
         total_unrealized += unrealized
 
-        # Include open positions or closed positions with intraday realized PnL
-        if qty == 0 and pnl == 0:
+        # Only include open (live) positions; closed-position realized PnL is
+        # already accumulated in total_realized above.
+        if qty == 0:
             continue
 
         exchange_name = str(pos.get("exchange", "NSE"))

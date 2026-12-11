@@ -121,9 +121,10 @@ export function App() {
   }
 
   const rejectedCount = data.orders.filter((o) => o.is_rejected).length;
+  const openPositions = data.positions.filter((p) => p.quantity !== 0);
 
   const tabs: { key: TabKey; label: string; badge?: number; alert?: boolean }[] = [
-    { key: "POSITIONS", label: "Open Positions", badge: data.positions.length },
+    { key: "POSITIONS", label: "Open Positions", badge: openPositions.length },
     { key: "HOLDINGS", label: "Stock Holdings", badge: data.holdings.length },
     {
       key: "ORDERS",
@@ -196,7 +197,7 @@ export function App() {
 
         {/* Active View */}
         {activeTab === "POSITIONS" && (
-          <PositionsTable positions={data.positions} orders={data.orders} />
+          <PositionsTable positions={openPositions} orders={data.orders} />
         )}
         {activeTab === "HOLDINGS" && <HoldingsTable holdings={data.holdings} />}
         {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}

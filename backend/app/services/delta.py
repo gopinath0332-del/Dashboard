@@ -107,11 +107,11 @@ async def fetch_delta_data() -> tuple[
         size = float(pos.get("size", 0) or 0)
         realized = float(pos.get("realized_pnl", 0) or 0)
         unrealized = float(pos.get("unrealized_pnl", 0) or 0)
-        if size == 0 and realized == 0 and unrealized == 0:
-            continue
-
         total_realized += realized
         total_unrealized += unrealized
+        # Only include open (live) positions; realized PnL is already in total_realized.
+        if size == 0:
+            continue
         # Delta Exchange's Positions tab displays UPNL (unrealized_pnl) for open positions;
         # realized_pnl on /v2/positions/margined reflects prior partial-close / cashflow history.
         display_pnl = unrealized if size != 0 else realized
