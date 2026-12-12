@@ -1,0 +1,30 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { PositionItem } from "../types";
+import { pickTopMovers } from "./positions.ts";
+
+const pos = (symbol: string, total_pnl: number, pnl_pct: number) =>
+  ({ symbol, total_pnl, pnl_pct }) as PositionItem;
+
+test("mixed book picks best gainer and worst loser", () => {
+  const { gainer, loser } = pickTopMovers([pos("A", 50, 5), pos("B", -20, -8), pos("C", 99, 12), pos("D", -5, -1)]);
+  assert.equal(gainer?.symbol, "C");
+  assert.equal(loser?.symbol, "B");
+});
+
+test("all in profit: no loser (screenshot case: WLDUSD +$13.74 was shown as Top Loser)", () => {
+  const { gainer, loser } = pickTopMovers([pos("RIVERUSD", 99.68, 40), pos("WLDUSD", 13.74, 6.1)]);
+  assert.equal(gainer?.symbol, "RIVERUSD");
+  assert.equal(loser, null);
+});
+
+test("all in loss: no gainer", () => {
+  const { gainer, loser } = pickTopMovers([pos("A", -10, -2), pos("B", -30, -9)]);
+  assert.equal(gainer, null);
+  assert.equal(loser?.symbol, "B");
+});
+
+test("flat and empty books have neither", () => {
+  assert.deepEqual(pickTopMovers([pos("A", 0, 0)]), { gainer: null, loser: null });
+  assert.deepEqual(pickTopMovers([]), { gainer: null, loser: null });
+});

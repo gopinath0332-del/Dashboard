@@ -8,7 +8,7 @@ import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
 import { SystemHealthFooter } from "./components/SystemHealthFooter";
 import type { DashboardData } from "./types";
-import { formatCurrency } from "./utils/format";
+import { buildTabTitle } from "./utils/title";
 
 type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
 
@@ -92,11 +92,7 @@ export function App() {
 
   useEffect(() => {
     if (!data) return;
-    const zPnl = formatCurrency(data.zerodha_pnl.total, "INR", true);
-    const niftyPart = data.nifty
-      ? ` | NIFTY ${data.nifty.ltp.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
-      : "";
-    document.title = `${zPnl}${niftyPart} · Trading Dashboard`;
+    document.title = buildTabTitle(data);
   }, [data]);
 
   if (!data) {

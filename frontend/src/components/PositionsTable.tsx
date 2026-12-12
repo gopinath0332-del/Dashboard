@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
+import { pickTopMovers } from "../utils/positions";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
@@ -297,9 +298,7 @@ export function PositionsTable({ positions, orders = [] }: Props) {
   const deltaPositions = positions.filter((p) => p.exchange === "Delta");
 
   const pulse = useMemo(() => {
-    const sortedByPct = [...positions].sort((a, b) => b.pnl_pct - a.pnl_pct);
-    const best = sortedByPct[0] ?? null;
-    const worst = sortedByPct[sortedByPct.length - 1] ?? null;
+    const { gainer: best, loser: worst } = pickTopMovers(positions);
     const longs = positions.filter((p) => p.side === "LONG").length;
     const shorts = positions.filter((p) => p.side === "SHORT").length;
     const rejected = orders.filter((o) => o.is_rejected).length;
@@ -325,7 +324,9 @@ export function PositionsTable({ positions, orders = [] }: Props) {
               </span>
             </div>
           ) : (
-            <div className="mt-1 text-xs text-slate-500">No active positions</div>
+            <div className="mt-1 text-xs text-slate-500">
+              {positions.length === 0 ? "No active positions" : "No positions in profit"}
+            </div>
           )}
         </div>
 
@@ -342,7 +343,9 @@ export function PositionsTable({ positions, orders = [] }: Props) {
               </span>
             </div>
           ) : (
-            <div className="mt-1 text-xs text-slate-500">No active positions</div>
+            <div className="mt-1 text-xs text-slate-500">
+              {positions.length === 0 ? "No active positions" : "No losers — all in profit"}
+            </div>
           )}
         </div>
 

@@ -1,0 +1,19 @@
+import type { PositionItem } from "../types";
+
+/**
+ * Best and worst position by PnL %.
+ * A position only counts as a gainer if it is in profit, and as a loser if it is in loss,
+ * so the "Top Loser" card never shows a profitable position (and vice versa).
+ */
+export function pickTopMovers(positions: PositionItem[]): {
+  gainer: PositionItem | null;
+  loser: PositionItem | null;
+} {
+  let gainer: PositionItem | null = null;
+  let loser: PositionItem | null = null;
+  for (const p of positions) {
+    if (p.total_pnl > 0 && (!gainer || p.pnl_pct > gainer.pnl_pct)) gainer = p;
+    if (p.total_pnl < 0 && (!loser || p.pnl_pct < loser.pnl_pct)) loser = p;
+  }
+  return { gainer, loser };
+}
