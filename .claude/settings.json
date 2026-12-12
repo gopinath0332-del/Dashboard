@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run typecheck:*)",
+      "Bash(npm test:*)",
+      "Bash(npx tsc:*)",
+      "Bash(./venv/bin/python -c:*)",
+      "Bash(./venv/bin/python -m compileall:*)",
+      "Bash(./venv/bin/uvicorn app.main:app:*)",
+      "Bash(curl -s http://127.0.0.1:8000/api/health:*)",
+      "Bash(curl -s http://127.0.0.1:8000/api/dashboard:*)",
+      "Bash(curl -s localhost:8000/api/health:*)",
+      "Bash(curl -s localhost:8000/api/dashboard:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "deny": [
+      "Read(./backend/.env)",
+      "Read(./backend/.env.*.local)",
+      "Read(./backend/data/**)",
+      "Read(**/access_token*)",
+      "Read(**/kite_token*)",
+      "Bash(cat backend/.env:*)",
+      "Bash(curl -X POST http://127.0.0.1:8000/api/tunnel/notify:*)",
+      "Bash(curl -fsS -X POST http://127.0.0.1:8000/api/tunnel/notify:*)",
+      "Bash(./deploy/*)",
+      "Bash(bash deploy/*)",
+      "Bash(sudo:*)"
+    ]
+  }
+}

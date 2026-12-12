@@ -17,3 +17,12 @@ frontend/dist/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local virtualenv name used on dev machines
+backend/venv/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Claude Code personal settings
+.claude/settings.local.json

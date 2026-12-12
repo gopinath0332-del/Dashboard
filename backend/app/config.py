@@ -43,10 +43,8 @@ class Settings(BaseSettings):
         "Delta-Crypto:delta-bot"
     )
 
-    discord_webhook_url: str = (
-        "https://discord.com/api/webhooks/1579780269349666937/"
-        "dm0O75XnoMQb_apR-99Lz-ar235_3efx1wBenFOPawAO5jS-1Q6zcz1gmn7agK0-8jRa"
-    )
+    # Set DISCORD_WEBHOOK_URL in backend/.env; empty disables tunnel notifications.
+    discord_webhook_url: str = ""
     cloudflare_metrics_url: str = "http://127.0.0.1:20241"
     cloudflare_tunnel_services: str = "cloudflared,cloudflared-tunnel,trading-tunnel"
     cloudflare_log_file: str = ""

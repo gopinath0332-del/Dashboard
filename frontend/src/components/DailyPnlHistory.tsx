@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import type { DailyPnlItem } from "../types";
-import { formatCurrency, pnlColorClass } from "../utils/format";
+import { formatCompactCurrency, formatCurrency, pnlColorClass } from "../utils/format";
 
 interface Props {
   items: DailyPnlItem[];
@@ -15,15 +15,6 @@ function formatMonthLabel(year: number, monthIndex: number): string {
     year: "numeric",
     timeZone: "UTC",
   });
-}
-
-function formatCompactValue(value: number, currency: "INR" | "USD"): string {
-  const abs = Math.abs(value);
-  const symbol = currency === "INR" ? "₹" : "$";
-  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
-  if (abs >= 100000) return `${sign}${symbol}${(abs / 100000).toFixed(1)}L`;
-  if (abs >= 1000) return `${sign}${symbol}${(abs / 1000).toFixed(1)}k`;
-  return `${sign}${symbol}${abs.toFixed(0)}`;
 }
 
 export function DailyPnlHistory({ items }: Props) {
@@ -304,7 +295,7 @@ export function DailyPnlHistory({ items }: Props) {
                   <span className="text-[10px] font-medium leading-none">{cell.day}</span>
                   {hasPnl && (
                     <span className="truncate text-[10px] font-semibold leading-none">
-                      {formatCompactValue(cell.pnl ?? 0, currency)}
+                      {formatCompactCurrency(cell.pnl ?? 0, currency)}
                     </span>
                   )}
                 </div>

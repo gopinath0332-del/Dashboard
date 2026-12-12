@@ -41,7 +41,7 @@ if [ ! -f "${REPO_DIR}/backend/.env" ]; then
   cp "${REPO_DIR}/backend/.env.example" "${REPO_DIR}/backend/.env"
   sed -i 's/^MOCK_MODE=true/MOCK_MODE=false/' "${REPO_DIR}/backend/.env"
   echo "Created backend/.env with MOCK_MODE=false."
-  echo "IMPORTANT: Edit backend/.env to set ZERODHA_APP_PATH and DELTA_APP_PATH!"
+  echo "IMPORTANT: Edit backend/.env to set ZERODHA_APP_PATH, DELTA_APP_PATH and (optional) DISCORD_WEBHOOK_URL!"
 else
   echo "backend/.env already exists — keeping existing settings."
 fi

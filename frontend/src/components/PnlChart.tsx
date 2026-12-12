@@ -51,7 +51,12 @@ export function PnlChart({ points, theme = "dark" }: Props) {
     if (!el || filteredPoints.length === 0) return;
 
     const isLight = theme === "light";
+    const currency = selectedExchange === "Zerodha" ? "INR" : "USD";
     const chart = createChart(el, {
+      localization: {
+        locale: currency === "INR" ? "en-IN" : "en-US",
+        priceFormatter: (price: number) => formatCurrency(price, currency),
+      },
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: isLight ? "#475569" : "#94a3b8",
