@@ -20,7 +20,7 @@ export function OrdersPanel({ orders }: Props) {
   });
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold text-white">Orders & Rejections Feed</h2>
@@ -66,7 +66,7 @@ export function OrdersPanel({ orders }: Props) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                       ord.side === "BUY"
                         ? "bg-emerald-500/15 text-emerald-300"
                         : "bg-rose-500/15 text-rose-300"
@@ -83,7 +83,7 @@ export function OrdersPanel({ orders }: Props) {
 
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded px-2 py-0.5 text-xs font-semibold ${
                       ord.is_rejected
                         ? "bg-rose-500/20 text-rose-300"
                         : "bg-slate-800 text-slate-300"
@@ -91,11 +91,11 @@ export function OrdersPanel({ orders }: Props) {
                   >
                     {ord.status}
                   </span>
-                  <span className="text-[11px] text-slate-500">{ord.timestamp}</span>
+                  <span className="text-xs text-slate-500">{ord.timestamp}</span>
                 </div>
               </div>
               {ord.status_message && (
-                <p className="mt-1 text-[11px] text-rose-300">{ord.status_message}</p>
+                <p className="mt-1 text-xs text-rose-300">{ord.status_message}</p>
               )}
             </div>
           ))

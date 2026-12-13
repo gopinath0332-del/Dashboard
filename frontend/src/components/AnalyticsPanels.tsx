@@ -28,7 +28,7 @@ export function AnalyticsPanels({ segments, margins, holdings = [] }: Props) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* Segment Breakdown */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">Segment Breakdown</h2>
         <div className="mt-3 space-y-2.5">
           {segments.map((seg) => {
@@ -64,7 +64,7 @@ export function AnalyticsPanels({ segments, margins, holdings = [] }: Props) {
       </div>
 
       {/* Margin Utilization */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">Margin Utilization</h2>
         <div className="mt-3 space-y-3">
           {margins.length === 0 ? (
@@ -90,7 +90,7 @@ export function AnalyticsPanels({ segments, margins, holdings = [] }: Props) {
                     style={{ width: `${Math.min(100, m.utilization_pct)}%` }}
                   />
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-400">
+                <div className="flex justify-between text-xs text-slate-400">
                   <span>Used: {formatCurrency(m.used, m.currency)}</span>
                   <span>Avail: {formatCurrency(m.available, m.currency)}</span>
                 </div>
@@ -101,7 +101,7 @@ export function AnalyticsPanels({ segments, margins, holdings = [] }: Props) {
       </div>
 
       {/* Capital Allocation */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-white">Capital Allocation (INR)</h2>
           <span className="text-xs font-medium text-slate-300">

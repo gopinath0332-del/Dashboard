@@ -99,7 +99,7 @@ export function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
         {error ? (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-6 text-center">
+          <div className="rounded-md border border-rose-500/40 bg-rose-950/30 p-6 text-center">
             <p className="text-sm font-semibold text-rose-300">Backend Unreachable: {error}</p>
             <button
               type="button"
@@ -158,7 +158,7 @@ export function App() {
         />
 
         {/* Clean Tab Navigation */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+        <div role="tablist" className="flex flex-wrap gap-5 border-b border-slate-800">
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -166,22 +166,18 @@ export function App() {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                role="tab"
+                aria-selected={active}
+                className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-sm transition ${
                   active
-                    ? "bg-emerald-600 text-white"
-                    : "bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                    ? "border-white font-medium text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.badge !== undefined && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                      tab.alert
-                        ? "bg-rose-500 text-white"
-                        : active
-                          ? "bg-emerald-800 text-emerald-100"
-                          : "bg-slate-800 text-slate-300"
-                    }`}
+                    className={`text-xs tabular-nums ${tab.alert ? "font-semibold text-rose-400" : "text-slate-500"}`}
                   >
                     {tab.badge}
                   </span>

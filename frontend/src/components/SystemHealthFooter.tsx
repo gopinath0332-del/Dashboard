@@ -43,9 +43,9 @@ export function SystemHealthFooter({ health }: Props) {
   };
 
   return (
-    <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-900/50 px-4 py-2 text-xs text-slate-400">
+    <footer className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800/90 bg-slate-900/50 px-4 py-2 text-xs text-slate-400">
       <div className="flex flex-wrap items-center gap-4">
-        <span className="font-semibold uppercase tracking-wider text-[11px] text-slate-500">
+        <span className="font-semibold uppercase tracking-wider text-xs text-slate-500">
           Pi Health
         </span>
 
@@ -100,7 +100,7 @@ export function SystemHealthFooter({ health }: Props) {
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700"
+            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
             title="Copy Cloudflare Tunnel URL"
           >
             {copied ? (

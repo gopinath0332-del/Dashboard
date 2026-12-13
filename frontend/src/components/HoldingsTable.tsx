@@ -86,7 +86,7 @@ export function HoldingsTable({ holdings }: Props) {
   );
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-white">
@@ -155,7 +155,7 @@ export function HoldingsTable({ holdings }: Props) {
         </div>
       ) : viewMode === "HEATMAP" ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5">
               <span className="text-slate-400">Size:</span>
               <div className="inline-flex rounded-md border border-slate-800 bg-slate-950 p-0.5">
@@ -250,7 +250,7 @@ export function HoldingsTable({ holdings }: Props) {
                 <tr key={`${h.exchange}-${h.symbol}`} className="hover:bg-slate-800/30">
                   <td className="py-2.5 pr-3">
                     <div className="font-semibold text-white">{h.symbol}</div>
-                    <div className="text-[11px] text-slate-500">{h.exchange}</div>
+                    <div className="text-xs text-slate-500">{h.exchange}</div>
                   </td>
                   <td className="py-2.5 pr-3 text-right text-slate-200">{h.quantity}</td>
                   <td className="py-2.5 pr-3 text-right text-slate-300">
@@ -270,7 +270,7 @@ export function HoldingsTable({ holdings }: Props) {
                   </td>
                   <td className={`py-2.5 text-right font-semibold ${pnlColorClass(h.overall_pnl)}`}>
                     <div>{formatCurrency(h.overall_pnl, "INR", true)}</div>
-                    <div className="text-[11px] font-normal opacity-80">
+                    <div className="text-xs font-normal opacity-80">
                       {h.pnl_pct >= 0 ? "+" : ""}
                       {h.pnl_pct.toFixed(2)}%
                     </div>

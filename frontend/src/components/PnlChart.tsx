@@ -125,7 +125,7 @@ export function PnlChart({ points, theme = "dark" }: Props) {
   const currency = selectedExchange === "Zerodha" ? "INR" : "USD";
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div>

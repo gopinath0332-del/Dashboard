@@ -270,7 +270,7 @@ export function TreemapHeatmap({
   return (
     <div className="space-y-2">
       {/* Top bar: breadcrumb when zoomed + color legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           {zoomedGroup ? (
             <button
@@ -298,7 +298,7 @@ export function TreemapHeatmap({
                 className="h-2.5 w-6 rounded-[2px]"
                 style={{ backgroundColor: step.bg }}
               />
-              <span className="text-[9px] text-slate-400">{step.label}</span>
+              <span className="text-xs text-slate-400">{step.label}</span>
             </div>
           ))}
         </div>
@@ -327,7 +327,7 @@ export function TreemapHeatmap({
               <button
                 type="button"
                 onClick={() => setZoomedGroup(gb.name)}
-                className="pointer-events-auto flex h-[22px] w-full items-center gap-0.5 truncate bg-[#131722] px-1.5 text-left text-[11px] font-semibold tracking-tight text-slate-200 transition hover:bg-[#1e2433] hover:text-white"
+                className="pointer-events-auto flex h-[22px] w-full items-center gap-0.5 truncate bg-[#131722] px-1.5 text-left text-xs font-semibold tracking-tight text-slate-200 transition hover:bg-[#1e2433] hover:text-white"
               >
                 <span className="truncate">{gb.name}</span>
                 <ChevronRight className="h-3 w-3 shrink-0 text-slate-400" />
@@ -395,12 +395,12 @@ export function TreemapHeatmap({
                 </div>
               )}
               {showPrimary && (
-                <div className="mt-1 max-w-full truncate text-[11px] font-semibold text-white/90">
+                <div className="mt-1 max-w-full truncate text-xs font-semibold text-white/90">
                   {item.primaryText}
                 </div>
               )}
               {showSubtitle && (
-                <div className="mt-0.5 max-w-full truncate text-[10px] text-white/75">
+                <div className="mt-0.5 max-w-full truncate text-xs text-white/75">
                   {item.subtitle}
                 </div>
               )}
@@ -430,12 +430,12 @@ export function TreemapHeatmap({
             </span>
           </div>
           {hovered.item.subtitle && (
-            <div className="mt-1 text-[10px] text-slate-400">{hovered.item.subtitle}</div>
+            <div className="mt-1 text-xs text-slate-400">{hovered.item.subtitle}</div>
           )}
           {hovered.item.tooltipRows && hovered.item.tooltipRows.length > 0 && (
             <div className="mt-2 space-y-1">
               {hovered.item.tooltipRows.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-2 text-[11px]">
+                <div key={row.label} className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-slate-400">{row.label}</span>
                   <span
                     className={`font-medium ${

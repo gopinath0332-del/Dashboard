@@ -116,7 +116,7 @@ export function DailyPnlHistory({ items }: Props) {
   return (
     <div className="space-y-4">
       {/* Header + Exchange Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/70 p-4">
         <div className="flex items-center gap-2.5">
           <Calendar className="h-4 w-4 text-emerald-400" />
           <div>
@@ -155,13 +155,13 @@ export function DailyPnlHistory({ items }: Props) {
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3.5">
           <div className="text-xs text-slate-400">Cumulative Net PnL</div>
           <div className={`mt-1 text-xl font-bold ${pnlColorClass(stats.total)}`}>
             {formatCurrency(stats.total, currency, true)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3.5">
           <div className="text-xs text-slate-400">Win Rate</div>
           <div className="mt-1 text-xl font-bold text-white">
             {stats.winRate.toFixed(0)}%{" "}
@@ -170,13 +170,13 @@ export function DailyPnlHistory({ items }: Props) {
             </span>
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3.5">
           <div className="text-xs text-slate-400">Best Day</div>
           <div className={`mt-1 text-xl font-bold ${pnlColorClass(stats.best)}`}>
             {formatCurrency(stats.best, currency, true)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3.5">
           <div className="text-xs text-slate-400">Worst Day</div>
           <div className={`mt-1 text-xl font-bold ${pnlColorClass(stats.worst)}`}>
             {formatCurrency(stats.worst, currency, true)}
@@ -187,7 +187,7 @@ export function DailyPnlHistory({ items }: Props) {
       {/* Daily Bar Chart + Monthly Calendar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Daily Bar Chart */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-7">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4 lg:col-span-7">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-white">Daily PnL Bars</h3>
             <span className="text-xs text-slate-400">Last {items.length} days</span>
@@ -218,7 +218,7 @@ export function DailyPnlHistory({ items }: Props) {
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <span className="text-[9px] text-slate-500">
+                    <span className="text-xs text-slate-500">
                       {item.date.slice(8, 10)}
                     </span>
                   </div>
@@ -229,7 +229,7 @@ export function DailyPnlHistory({ items }: Props) {
         </div>
 
         {/* Monthly Calendar */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-5">
+        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4 lg:col-span-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-white">
               {formatMonthLabel(viewMonth.year, viewMonth.month)}
@@ -254,7 +254,7 @@ export function DailyPnlHistory({ items }: Props) {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-medium text-slate-500">
+          <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-slate-500">
             {WEEKDAYS.map((day) => (
               <div key={day} className="py-1">
                 {day}
@@ -292,9 +292,9 @@ export function DailyPnlHistory({ items }: Props) {
                           : "border-slate-700 bg-slate-800/50 text-slate-300"
                   }`}
                 >
-                  <span className="text-[10px] font-medium leading-none">{cell.day}</span>
+                  <span className="text-xs font-medium leading-none">{cell.day}</span>
                   {hasPnl && (
-                    <span className="truncate text-[10px] font-semibold leading-none">
+                    <span className="truncate text-xs font-semibold leading-none">
                       {formatCompactCurrency(cell.pnl ?? 0, currency)}
                     </span>
                   )}
