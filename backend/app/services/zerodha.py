@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from kiteconnect import KiteConnect
@@ -21,6 +22,10 @@ from app.models import (
 
 _OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
 logger = logging.getLogger("dashboard.zerodha")
+
+IST = timezone(timedelta(hours=5, minutes=30))
+MCX_COMMODITIES = ("CRUDEOILM", "GOLDPETAL")
+_mcx_cache: tuple[Optional[date], list[dict]] = (None, [])
 
 
 def _classify_zerodha_segment(exchange: str, tradingsymbol: str) -> tuple[str, str]:
@@ -42,6 +47,71 @@ def _parse_option_meta(tradingsymbol: str) -> tuple[Optional[float], Optional[st
     return float(match.group(1)), match.group(2)  # type: ignore[return-value]
 
 
+def _pick_mcx_contract(instruments: list[dict], name: str, today: date, held: set[str]) -> Optional[str]:
+    """Contract of an open position if any, else the nearest unexpired future."""
+    # shortcut: with no open position, shows the expiring month during roll week; switch by volume/OI if that misleads
+    futures = sorted(
+        (i for i in instruments if i["name"] == name and i["instrument_type"] == "FUT" and i["expiry"] >= today),
+        key=lambda i: (i["tradingsymbol"] not in held, i["expiry"]),
+    )
+    return futures[0]["tradingsymbol"] if futures else None
+
+
+def _mcx_instruments(kite: KiteConnect, today: date) -> list[dict]:
+    """The MCX instrument dump is large, so keep it for the IST day (failures are not cached)."""
+    global _mcx_cache
+    if _mcx_cache[0] != today:
+        rows = [i for i in kite.instruments("MCX") if i["name"] in MCX_COMMODITIES]
+        _mcx_cache = (today, rows)
+    return _mcx_cache[1]
+
+
+def _to_quote(symbol: str, raw: dict) -> IndexQuote:
+    ltp = float(raw.get("last_price", 0) or 0)
+    ohlc = raw.get("ohlc", {}) or {}
+    prev_close = float(ohlc.get("close", 0) or 0)
+    net_change = float(raw.get("net_change", 0) or 0)
+    change = (ltp - prev_close) if prev_close > 0 else net_change
+    change_pct = (change / prev_close * 100.0) if prev_close > 0 else 0.0
+    return IndexQuote(
+        symbol=symbol,
+        ltp=round(ltp, 2),
+        change=round(change, 2),
+        change_pct=round(change_pct, 2),
+        open=round(float(ohlc.get("open", 0) or 0), 2),
+        high=round(float(ohlc.get("high", 0) or 0), 2),
+        low=round(float(ohlc.get("low", 0) or 0), 2),
+        prev_close=round(prev_close, 2),
+    )
+
+
+def _fetch_quotes(kite: KiteConnect, raw_positions: dict) -> list[IndexQuote]:
+    keys = {"NSE:NIFTY 50": "NIFTY 50"}
+    try:
+        today = datetime.now(IST).date()
+        held = {
+            str(p.get("tradingsymbol", ""))
+            for p in raw_positions.get("net", [])
+            if p.get("exchange") == "MCX" and float(p.get("quantity", 0) or 0) != 0
+        }
+        instruments = _mcx_instruments(kite, today)
+        for name in MCX_COMMODITIES:
+            symbol = _pick_mcx_contract(instruments, name, today, held)
+            if symbol:
+                keys[f"MCX:{symbol}"] = symbol
+            else:
+                logger.warning("No MCX future found for %s", name)
+    except Exception as exc:
+        logger.warning("Could not resolve MCX contracts: %s", exc)
+
+    try:
+        raw = kite.quote(list(keys))
+        return [_to_quote(label, raw[key]) for key, label in keys.items() if raw.get(key)]
+    except Exception as exc:
+        logger.debug("Could not fetch market quotes: %s", exc)
+        return []
+
+
 def _fetch_zerodha_sync() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -49,7 +119,7 @@ def _fetch_zerodha_sync() -> tuple[
     list[PositionItem],
     list[HoldingItem],
     list[OrderItem],
-    Optional[IndexQuote],
+    list[IndexQuote],
 ]:
     api_key, access_token = resolve_zerodha_credentials()
     if not api_key or not access_token:
@@ -65,7 +135,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
-            None,
+            [],
         )
 
     kite = KiteConnect(api_key=api_key, timeout=8)
@@ -89,7 +159,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
-            None,
+            [],
         )
     except KiteException as exc:
         logger.error("Zerodha KiteException: %s", exc)
@@ -104,7 +174,7 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
-            None,
+            [],
         )
     except Exception as exc:
         logger.exception("Zerodha fetch failed unexpectedly: %s", exc)
@@ -119,32 +189,10 @@ def _fetch_zerodha_sync() -> tuple[
             [],
             [],
             [],
-            None,
+            [],
         )
 
-    nifty_quote: Optional[IndexQuote] = None
-    try:
-        quotes = kite.quote(["NSE:NIFTY 50"])
-        n50 = quotes.get("NSE:NIFTY 50", {}) if isinstance(quotes, dict) else {}
-        if n50:
-            ltp = float(n50.get("last_price", 0) or 0)
-            ohlc = n50.get("ohlc", {}) or {}
-            prev_close = float(ohlc.get("close", 0) or 0)
-            net_change = float(n50.get("net_change", 0) or 0)
-            change = (ltp - prev_close) if prev_close > 0 else net_change
-            change_pct = (change / prev_close * 100.0) if prev_close > 0 else 0.0
-            nifty_quote = IndexQuote(
-                symbol="NIFTY 50",
-                ltp=round(ltp, 2),
-                change=round(change, 2),
-                change_pct=round(change_pct, 2),
-                open=round(float(ohlc.get("open", 0) or 0), 2),
-                high=round(float(ohlc.get("high", 0) or 0), 2),
-                low=round(float(ohlc.get("low", 0) or 0), 2),
-                prev_close=round(prev_close, 2),
-            )
-    except Exception as exc:
-        logger.debug("Could not fetch NIFTY 50 quote: %s", exc)
+    quotes = _fetch_quotes(kite, raw_positions if isinstance(raw_positions, dict) else {})
 
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
 
@@ -324,7 +372,7 @@ def _fetch_zerodha_sync() -> tuple[
         positions,
         holdings,
         orders[:50],
-        nifty_quote,
+        quotes,
     )
 
 

@@ -1,5 +1,5 @@
-import { Moon, RefreshCw, ShieldAlert, Sun, TrendingDown, TrendingUp, Volume2, VolumeX } from "lucide-react";
-import type { DashboardData, IndexQuote, MarginSummary } from "../types";
+import { Moon, RefreshCw, ShieldAlert, Sun, Volume2, VolumeX } from "lucide-react";
+import type { DashboardData, ExchangePnlSummary, IndexQuote, MarginSummary } from "../types";
 import { formatCurrency, formatTime, pnlColorClass } from "../utils/format";
 
 interface Props {
@@ -32,76 +32,55 @@ function formatIndexNumber(value: number): string {
   });
 }
 
-function NiftyBanner({ nifty }: { nifty?: IndexQuote | null }) {
-  if (!nifty) return null;
-
-  const isUp = nifty.change > 0;
-  const isDown = nifty.change < 0;
-  const sign = isUp ? "+" : "";
-  const range = nifty.high - nifty.low;
-  const rangePct = range > 0 ? Math.min(100, Math.max(0, ((nifty.ltp - nifty.low) / range) * 100)) : 50;
+function QuoteTile({ quote }: { quote: IndexQuote }) {
+  const sign = quote.change > 0 ? "+" : "";
+  const range = quote.high - quote.low;
+  const rangePct = range > 0 ? Math.min(100, Math.max(0, ((quote.ltp - quote.low) / range) * 100)) : 50;
+  const details = `Open ${formatIndexNumber(quote.open)} · Prev Close ${formatIndexNumber(quote.prev_close)}`;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs font-semibold text-slate-400">
-          {nifty.symbol}
+    <div className="min-w-0 px-4 py-3" title={details}>
+      <div className="truncate text-xs text-slate-400">{quote.symbol}</div>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xl font-semibold text-white">{formatIndexNumber(quote.ltp)}</span>
+        <span className={`text-xs font-medium ${pnlColorClass(quote.change)}`}>
+          {sign}
+          {formatIndexNumber(quote.change)} ({sign}
+          {quote.change_pct.toFixed(2)}%)
         </span>
-        <span className="text-2xl font-bold tracking-tight text-white">
-          {formatIndexNumber(nifty.ltp)}
-        </span>
-        <span
-          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${
-            isUp
-              ? "bg-emerald-500/15 text-emerald-400"
-              : isDown
-                ? "bg-rose-500/15 text-rose-400"
-                : "bg-slate-800 text-slate-300"
-          }`}
-        >
-          {isUp ? (
-            <TrendingUp className="h-3.5 w-3.5" />
-          ) : isDown ? (
-            <TrendingDown className="h-3.5 w-3.5" />
-          ) : null}
+      </div>
+
+      {range > 0 && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
           <span>
-            {sign}
-            {formatIndexNumber(nifty.change)} ({sign}
-            {nifty.change_pct.toFixed(2)}%)
+            <span className="sr-only">Day low </span>
+            {formatIndexNumber(quote.low)}
           </span>
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-5 text-xs text-slate-400">
-        <div>
-          <span className="text-slate-500">Open </span>
-          <strong className="text-slate-200">{formatIndexNumber(nifty.open)}</strong>
-        </div>
-        <div>
-          <span className="text-slate-500">High </span>
-          <strong className="text-emerald-400">{formatIndexNumber(nifty.high)}</strong>
-        </div>
-        <div>
-          <span className="text-slate-500">Low </span>
-          <strong className="text-rose-400">{formatIndexNumber(nifty.low)}</strong>
-        </div>
-        <div>
-          <span className="text-slate-500">Prev Close </span>
-          <strong className="text-slate-200">{formatIndexNumber(nifty.prev_close)}</strong>
-        </div>
-
-        {range > 0 && (
-          <div className="hidden items-center gap-2 sm:flex" title={`Day Range: ${formatIndexNumber(nifty.low)} – ${formatIndexNumber(nifty.high)}`}>
-            <span className="text-xs text-slate-500">Range</span>
-            <div className="relative h-1.5 w-24 overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full rounded-full ${isDown ? "bg-rose-400" : "bg-emerald-400"}`}
-                style={{ width: `${rangePct}%` }}
-              />
-            </div>
+          {/* Marker = where the price sits between today's low and high. */}
+          <div className="relative h-1 flex-1 rounded-full bg-slate-800" aria-hidden>
+            <div
+              className="absolute top-1/2 h-2.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-300"
+              style={{ left: `${rangePct}%` }}
+            />
           </div>
-        )}
-      </div>
+          <span>
+            <span className="sr-only">Day high </span>
+            {formatIndexNumber(quote.high)}
+          </span>
+        </div>
+      )}
+      <span className="sr-only">{details}</span>
+    </div>
+  );
+}
+
+function QuoteStrip({ quotes }: { quotes: IndexQuote[] }) {
+  if (!quotes.length) return null;
+  return (
+    <div className="grid grid-cols-1 divide-y divide-slate-800 rounded-md border border-slate-800 md:grid-cols-3 md:divide-x md:divide-y-0">
+      {quotes.map((q) => (
+        <QuoteTile key={q.symbol} quote={q} />
+      ))}
     </div>
   );
 }
@@ -109,17 +88,8 @@ function NiftyBanner({ nifty }: { nifty?: IndexQuote | null }) {
 function MarginLine({ margin }: { margin?: MarginSummary }) {
   if (!margin) return null;
   return (
-    <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-3">
-      <div className="flex items-center justify-between text-xs text-slate-400">
-        <span>
-          Margin Used: <strong className="text-slate-200">{formatCurrency(margin.used, margin.currency)}</strong>
-        </span>
-        <span>
-          Avail: <strong className="text-slate-200">{formatCurrency(margin.available, margin.currency)}</strong>{" "}
-          <span className="text-slate-500">({margin.utilization_pct.toFixed(0)}%)</span>
-        </span>
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+    <div className="mt-4 space-y-1.5">
+      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
         <div
           className={`h-full rounded-full ${
             margin.utilization_pct > 85
@@ -131,7 +101,37 @@ function MarginLine({ margin }: { margin?: MarginSummary }) {
           style={{ width: `${Math.min(100, margin.utilization_pct)}%` }}
         />
       </div>
+      <div className="flex flex-wrap justify-between gap-x-3 text-xs text-slate-500">
+        <span>
+          Margin used <span className="text-slate-200">{formatCurrency(margin.used, margin.currency)}</span> ({margin.utilization_pct.toFixed(0)}%)
+        </span>
+        <span>
+          Available <span className="text-slate-200">{formatCurrency(margin.available, margin.currency)}</span>
+        </span>
+      </div>
     </div>
+  );
+}
+
+function PnlCard({ title, pnl, margin }: { title: string; pnl: ExchangePnlSummary; margin?: MarginSummary }) {
+  return (
+    <section className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
+      <h2 className="text-xs font-medium text-slate-400">{title}</h2>
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className={`text-3xl font-bold ${pnlColorClass(pnl.total)}`}>
+          {formatCurrency(pnl.total, pnl.currency, true)}
+        </div>
+        <dl className="flex gap-6 text-xs">
+          {([["Realized", pnl.realized], ["Unrealized", pnl.unrealized]] as const).map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-slate-500">{label}</dt>
+              <dd className={`text-sm font-medium ${pnlColorClass(value)}`}>{formatCurrency(value, pnl.currency, true)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <MarginLine margin={margin} />
+    </section>
   );
 }
 
@@ -235,71 +235,13 @@ export function CommandBar({
         </div>
       </div>
 
-      {/* NIFTY 50 Index Strip */}
-      <NiftyBanner nifty={data.nifty} />
-
-      {/* 2 Clear Exchange Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-x-10">
-        {/* Zerodha */}
-        <div className="border-b border-slate-800 pb-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">
-              Zerodha · Day PnL (INR)
-            </span>
-            <span className="text-xs text-slate-500">MCX · Options · Stocks</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-            <div className={`text-3xl font-bold ${pnlColorClass(data.zerodha_pnl.total)}`}>
-              {formatCurrency(data.zerodha_pnl.total, "INR", true)}
-            </div>
-            <div className="flex gap-3 text-xs text-slate-400">
-              <span>
-                Realized:{" "}
-                <strong className={pnlColorClass(data.zerodha_pnl.realized)}>
-                  {formatCurrency(data.zerodha_pnl.realized, "INR", true)}
-                </strong>
-              </span>
-              <span>
-                Unrealized:{" "}
-                <strong className={pnlColorClass(data.zerodha_pnl.unrealized)}>
-                  {formatCurrency(data.zerodha_pnl.unrealized, "INR", true)}
-                </strong>
-              </span>
-            </div>
-          </div>
-          <MarginLine margin={zerodhaMargin} />
-        </div>
-
-        {/* Delta */}
-        <div className="border-b border-slate-800 pb-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">
-              Delta Exchange · Net PnL (USD)
-            </span>
-            <span className="text-xs text-slate-500">Crypto Futures</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-            <div className={`text-3xl font-bold ${pnlColorClass(data.delta_pnl.total)}`}>
-              {formatCurrency(data.delta_pnl.total, "USD", true)}
-            </div>
-            <div className="flex gap-3 text-xs text-slate-400">
-              <span>
-                Realized:{" "}
-                <strong className={pnlColorClass(data.delta_pnl.realized)}>
-                  {formatCurrency(data.delta_pnl.realized, "USD", true)}
-                </strong>
-              </span>
-              <span>
-                Unrealized:{" "}
-                <strong className={pnlColorClass(data.delta_pnl.unrealized)}>
-                  {formatCurrency(data.delta_pnl.unrealized, "USD", true)}
-                </strong>
-              </span>
-            </div>
-          </div>
-          <MarginLine margin={deltaMargin} />
-        </div>
+      {/* PnL first: it is what the page is for. Market quotes are context, below. */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <PnlCard title="Zerodha · Day PnL" pnl={data.zerodha_pnl} margin={zerodhaMargin} />
+        <PnlCard title="Delta Exchange · Net PnL" pnl={data.delta_pnl} margin={deltaMargin} />
       </div>
+
+      <QuoteStrip quotes={[...(data.nifty ? [data.nifty] : []), ...(data.commodities ?? [])]} />
     </header>
   );
 }

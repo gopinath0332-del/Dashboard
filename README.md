@@ -10,6 +10,13 @@ A lightweight, Pi-friendly trading dashboard for monitoring **Zerodha** (MCX Com
 
 ## 1. Local Development (Preview with Mock Data)
 
+**macOS / Linux, one command** (installs dependencies on first run, `Ctrl+C` stops both), then open `http://localhost:5173`:
+```bash
+./run.sh
+```
+
+Or start the two parts by hand:
+
 ### Backend
 ```powershell
 cd backend

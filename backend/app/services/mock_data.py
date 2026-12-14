@@ -289,6 +289,12 @@ def build_mock_dashboard() -> DashboardResponse:
             low=24445.10,
             prev_close=24458.15,
         ),
+        commodities=[
+            IndexQuote(symbol="CRUDEOILM27JANFUT", ltp=7134.00, change=-86.00, change_pct=-1.19,
+                       open=7215.00, high=7242.00, low=7108.00, prev_close=7220.00),
+            IndexQuote(symbol="GOLDPETAL26DECFUT", ltp=13245.00, change=112.00, change_pct=0.85,
+                       open=13150.00, high=13278.00, low=13121.00, prev_close=13133.00),
+        ],
         positions=positions,
         holdings=[
             HoldingItem(

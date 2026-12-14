@@ -140,6 +140,7 @@ export interface DashboardData {
   zerodha_pnl: ExchangePnlSummary;
   delta_pnl: ExchangePnlSummary;
   nifty?: IndexQuote | null;
+  commodities?: IndexQuote[];
   margins: MarginSummary[];
   bot_health: BotHealthItem[];
   system_health?: SystemHealth | null;

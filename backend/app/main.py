@@ -144,7 +144,7 @@ async def get_dashboard() -> DashboardResponse:
         return build_mock_dashboard()
 
     (
-        (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_nifty),
+        (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_quotes),
         (d_auth, d_pnl, d_margin, d_pos, d_ord),
         bots,
         sys_health,
@@ -171,7 +171,8 @@ async def get_dashboard() -> DashboardResponse:
         auth_statuses=[z_auth, d_auth],
         zerodha_pnl=z_pnl,
         delta_pnl=d_pnl,
-        nifty=z_nifty,
+        nifty=next((q for q in z_quotes if q.symbol == "NIFTY 50"), None),
+        commodities=[q for q in z_quotes if q.symbol != "NIFTY 50"],
         margins=margins,
         bot_health=bots,
         system_health=sys_health,

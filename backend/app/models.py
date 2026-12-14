@@ -150,6 +150,7 @@ class DashboardResponse(BaseModel):
     zerodha_pnl: ExchangePnlSummary
     delta_pnl: ExchangePnlSummary
     nifty: Optional[IndexQuote] = None
+    commodities: list[IndexQuote] = []
     margins: list[MarginSummary]
     bot_health: list[BotHealthItem]
     system_health: Optional[SystemHealth] = None
