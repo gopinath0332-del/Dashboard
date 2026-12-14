@@ -163,7 +163,12 @@ export function HoldingsTable({ holdings }: Props) {
                   <button
                     key={opt}
                     type="button"
-                    onClick={() => setSizeBy(opt)}
+                    onClick={() => {
+                      setSizeBy(opt);
+                      // Keep color/text on the same PnL basis as the size so tiles read consistently.
+                      if (opt === "DAY_PNL") setColorBy("DAY");
+                      else if (opt === "OVERALL_PNL") setColorBy("OVERALL");
+                    }}
                     className={`rounded px-2 py-0.5 font-medium transition ${
                       sizeBy === opt
                         ? "bg-slate-800 text-white"
@@ -183,7 +188,11 @@ export function HoldingsTable({ holdings }: Props) {
                   <button
                     key={opt}
                     type="button"
-                    onClick={() => setColorBy(opt)}
+                    onClick={() => {
+                      setColorBy(opt);
+                      if (opt === "DAY" && sizeBy === "OVERALL_PNL") setSizeBy("DAY_PNL");
+                      else if (opt === "OVERALL" && sizeBy === "DAY_PNL") setSizeBy("OVERALL_PNL");
+                    }}
                     className={`rounded px-2 py-0.5 font-medium transition ${
                       colorBy === opt
                         ? "bg-slate-800 text-white"
