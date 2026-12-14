@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
@@ -18,6 +19,9 @@ from app.models import (
 )
 
 logger = logging.getLogger("dashboard.delta")
+
+IST = timezone(timedelta(hours=5, minutes=30))
+_history_cache: tuple[float, list[dict]] = (float("-inf"), [])
 
 
 def _sign_request(api_secret: str, method: str, path: str, query: str = "", body: str = "") -> tuple[str, str]:
@@ -51,6 +55,58 @@ async def _delta_get(
     return resp.json()
 
 
+async def _order_history(client: httpx.AsyncClient, api_key: str, api_secret: str) -> list[dict]:
+    """Cached for 60s: it is a heavy call and shares the trading bot's rate limit. A failure keeps the last result."""
+    global _history_cache
+    fetched_at, rows = _history_cache
+    if time.monotonic() - fetched_at < 60:
+        return rows
+    try:
+        res = await _delta_get(client, api_key, api_secret, "/v2/orders/history", "?page_size=30")
+        rows = res.get("result") or []
+    except Exception as exc:
+        logger.warning("Could not fetch Delta order history: %s", exc)
+    _history_cache = (time.monotonic(), rows)
+    return rows
+
+
+def _ist_time(value: object) -> str:
+    """Delta sends ISO-8601 or epoch microseconds; show IST in the same format as Zerodha."""
+    text = str(value or "")
+    try:
+        if text.isdigit():
+            moment = datetime.fromtimestamp(int(text) / 1_000_000, IST)
+        else:
+            moment = datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(IST)
+    except ValueError:
+        return text
+    return moment.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _to_order(raw: dict) -> OrderItem:
+    state = str(raw.get("state", "")).lower()
+    size = float(raw.get("size", 0) or 0)
+    unfilled = float(raw.get("unfilled_size", 0) or 0)
+    # "pending" is a stop order waiting for its trigger; "closed" means fully filled.
+    status = {"pending": "TRIGGER PENDING", "closed": "COMPLETE"}.get(state, state.upper())
+    return OrderItem(
+        id=str(raw.get("id", "")),
+        exchange="Delta",
+        segment="CRYPTO",
+        symbol=str(raw.get("product_symbol", "")),
+        side=str(raw.get("side", "buy")).upper(),  # type: ignore[arg-type]
+        order_type=str(raw.get("order_type", "limit_order")),
+        quantity=size,
+        filled_quantity=max(0.0, size - unfilled),
+        price=float(raw.get("average_fill_price") or raw.get("limit_price") or raw.get("stop_price") or 0),
+        status=status,
+        # A cancelled order (e.g. an unused stop-loss) is not a rejection and must not raise the alert.
+        is_rejected=state == "rejected",
+        status_message=str(raw.get("cancellation_reason") or ""),
+        timestamp=_ist_time(raw.get("updated_at") or raw.get("created_at")),
+    )
+
+
 async def fetch_delta_data() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -78,6 +134,8 @@ async def fetch_delta_data() -> tuple[
             pos_res = await _delta_get(client, api_key, api_secret, "/v2/positions/margined")
             ord_res = await _delta_get(client, api_key, api_secret, "/v2/orders", "?page_size=30")
             bal_res = await _delta_get(client, api_key, api_secret, "/v2/wallet/balances")
+            # /v2/orders is active orders only; filled and cancelled ones live here.
+            history = await _order_history(client, api_key, api_secret)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         status = "Auth Error" if code in (401, 403) else "Unreachable"
@@ -145,28 +203,9 @@ async def fetch_delta_data() -> tuple[
             )
         )
 
-    orders: list[OrderItem] = []
-    for ord_raw in ord_res.get("result", []) or []:
-        state = str(ord_raw.get("state", "")).upper()
-        size = float(ord_raw.get("size", 0) or 0)
-        unfilled = float(ord_raw.get("unfilled_size", 0) or 0)
-        orders.append(
-            OrderItem(
-                id=str(ord_raw.get("id", "")),
-                exchange="Delta",
-                segment="CRYPTO",
-                symbol=str(ord_raw.get("product_symbol", "")),
-                side=str(ord_raw.get("side", "buy")).upper(),  # type: ignore[arg-type]
-                order_type=str(ord_raw.get("order_type", "limit_order")),
-                quantity=size,
-                filled_quantity=max(0.0, size - unfilled),
-                price=float(ord_raw.get("limit_price") or ord_raw.get("average_fill_price") or 0),
-                status=state,
-                is_rejected=state in ("CANCELLED", "REJECTED"),
-                status_message=str(ord_raw.get("cancellation_reason") or ""),
-                timestamp=str(ord_raw.get("created_at") or ""),
-            )
-        )
+    # History wins if an order shows up in both calls (it filled between them).
+    raw_orders = {o.get("id"): o for o in [*(ord_res.get("result") or []), *history]}
+    orders = [_to_order(o) for o in raw_orders.values()]
 
     total_balance = 0.0
     available_balance = 0.0
