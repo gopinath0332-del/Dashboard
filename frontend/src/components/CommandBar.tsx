@@ -117,18 +117,8 @@ function PnlCard({ title, pnl, margin }: { title: string; pnl: ExchangePnlSummar
   return (
     <section className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
       <h2 className="text-xs font-medium text-slate-400">{title}</h2>
-      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div className={`text-3xl font-bold ${pnlColorClass(pnl.total)}`}>
-          {formatCurrency(pnl.total, pnl.currency, true)}
-        </div>
-        <dl className="flex gap-6 text-xs">
-          {([["Realized", pnl.realized], ["Unrealized", pnl.unrealized]] as const).map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-slate-500">{label}</dt>
-              <dd className={`text-sm font-medium ${pnlColorClass(value)}`}>{formatCurrency(value, pnl.currency, true)}</dd>
-            </div>
-          ))}
-        </dl>
+      <div className={`mt-1 text-3xl font-bold ${pnlColorClass(pnl.unrealized)}`}>
+        {formatCurrency(pnl.unrealized, pnl.currency, true)}
       </div>
       <MarginLine margin={margin} />
     </section>
@@ -237,8 +227,8 @@ export function CommandBar({
 
       {/* PnL first: it is what the page is for. Market quotes are context, below. */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <PnlCard title="Zerodha · Day PnL" pnl={data.zerodha_pnl} margin={zerodhaMargin} />
-        <PnlCard title="Delta Exchange · Net PnL" pnl={data.delta_pnl} margin={deltaMargin} />
+        <PnlCard title="Zerodha · Unrealized PnL" pnl={data.zerodha_pnl} margin={zerodhaMargin} />
+        <PnlCard title="Delta Exchange · Unrealized PnL" pnl={data.delta_pnl} margin={deltaMargin} />
       </div>
 
       <QuoteStrip quotes={[...(data.nifty ? [data.nifty] : []), ...(data.commodities ?? [])]} />

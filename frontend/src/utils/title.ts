@@ -18,10 +18,10 @@ function isAvailable(data: DashboardData, exchange: "Zerodha" | "Delta"): boolea
 export function buildTabTitle(data: DashboardData): string {
   const pnlParts: string[] = [];
   if (isAvailable(data, "Zerodha")) {
-    pnlParts.push(formatCurrency(data.zerodha_pnl.total, "INR", true));
+    pnlParts.push(formatCurrency(data.zerodha_pnl.unrealized, "INR", true));
   }
   if (isAvailable(data, "Delta")) {
-    pnlParts.push(formatCurrency(data.delta_pnl.total, "USD", true));
+    pnlParts.push(formatCurrency(data.delta_pnl.unrealized, "USD", true));
   }
   if (pnlParts.length === 0) return `⚠ No exchange connected · ${APP_NAME}`;
 

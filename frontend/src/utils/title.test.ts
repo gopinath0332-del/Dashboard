@@ -9,8 +9,8 @@ function makeData(zerodha: AuthState, delta: AuthState, nifty?: number): Dashboa
       { exchange: "Zerodha", status: zerodha, detail: "" },
       { exchange: "Delta", status: delta, detail: "" },
     ],
-    zerodha_pnl: { total: 125000 },
-    delta_pnl: { total: 459.04 },
+    zerodha_pnl: { unrealized: 125000 },
+    delta_pnl: { unrealized: 459.04 },
     nifty: nifty === undefined ? null : { ltp: nifty },
   } as unknown as DashboardData;
 }
