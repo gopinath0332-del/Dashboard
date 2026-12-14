@@ -60,6 +60,33 @@ rm -f "${TMP_SERVICE}"
 sudo systemctl daemon-reload
 sudo systemctl enable --now "${SERVICE_NAME}"
 
+# Watchdog: systemd cannot see a tunnel that is dead while cloudflared keeps running.
+# A root-owned copy is installed, so root never runs a file from the user-writable repo.
+echo "Installing tunnel watchdog (checks every 2 minutes)..."
+sudo install -m 755 "$(dirname "${BASH_SOURCE[0]}")/tunnel_watchdog.sh" /usr/local/bin/cloudflared-watchdog
+sudo tee /etc/systemd/system/cloudflared-watchdog.service >/dev/null <<EOF
+[Unit]
+Description=Restart the Cloudflare tunnel if it stopped working
+
+[Service]
+Type=oneshot
+Environment=LOCAL_URL=${TARGET_URL} METRICS_URL=http://${METRICS_ADDR}
+ExecStart=/usr/local/bin/cloudflared-watchdog
+EOF
+sudo tee /etc/systemd/system/cloudflared-watchdog.timer >/dev/null <<EOF
+[Unit]
+Description=Check the Cloudflare tunnel every 2 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudflared-watchdog.timer
+
 # 3. Wait briefly for tunnel URL and trigger dashboard Discord notification
 echo "[3/3] Waiting for tunnel URL..."
 sleep 4
@@ -74,3 +101,4 @@ echo ""
 echo "=== Cloudflare Tunnel Setup Complete ==="
 echo "Check logs   : journalctl -u ${SERVICE_NAME} -f"
 echo "Restart      : sudo systemctl restart ${SERVICE_NAME}"
+echo "Watchdog log : journalctl -u cloudflared-watchdog"
