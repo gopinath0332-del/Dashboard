@@ -162,7 +162,9 @@ async def get_dashboard() -> DashboardResponse:
         margins.append(d_margin)
 
     all_positions = [*z_pos, *d_pos]
-    all_orders = [*z_ord, *d_ord]
+    # Both exchanges send IST "YYYY-MM-DD HH:MM:SS"; keep only today's orders so old Delta history doesn't fill the feed.
+    today_ist = datetime.now(IST).strftime("%Y-%m-%d")
+    all_orders = [o for o in [*z_ord, *d_ord] if o.timestamp.startswith(today_ist)]
     all_orders.sort(key=lambda o: o.timestamp, reverse=True)
 
     return DashboardResponse(
