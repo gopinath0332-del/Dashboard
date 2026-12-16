@@ -86,6 +86,35 @@ class DailyHistory(unittest.TestCase):
                              " NOT NULL, timestamp TEXT NOT NULL, zerodha_pnl REAL NOT NULL, delta_pnl REAL NOT NULL)")
             PnlHistoryStore(str(db)).record_snapshot(100.0, 1000.0)
 
+    def test_rows_from_before_the_fix_are_removed_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp, "h.db")
+            store = PnlHistoryStore(str(db))
+            insert = ("INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl, delta_equity)"
+                      " VALUES (?, ?, ?, 0, ?)")
+            with sqlite3.connect(db) as conn:
+                conn.execute("PRAGMA user_version = 0")  # as on a Pi that ran the fix before this cleanup
+                conn.execute(insert, ("2026-12-15", "2026-12-15T23:55:00+05:30", 15100.0, None))  # since entry
+                conn.execute(insert, ("2026-12-16", "2026-12-16T10:00:00+05:30", 17300.0, None))  # since entry
+                conn.execute(insert, ("2026-12-16", "2026-12-16T23:00:00+05:30", 3000.0, 2900.0))  # fixed sampler
+                conn.execute(insert, ("2026-12-16", "2026-12-16T23:01:00+05:30", 3100.0, None))  # Delta fetch gap
+            PnlHistoryStore(str(db))
+            PnlHistoryStore(str(db))  # second start must not delete again
+            with sqlite3.connect(db) as conn:
+                kept = [r[0] for r in conn.execute("SELECT zerodha_pnl FROM pnl_snapshots ORDER BY id")]
+            self.assertEqual(kept, [3000.0, 3100.0])
+
+    def test_cleanup_without_fixed_rows_removes_all_old_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp, "h.db")
+            with sqlite3.connect(db) as conn:
+                conn.execute("CREATE TABLE pnl_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, trade_date TEXT"
+                             " NOT NULL, timestamp TEXT NOT NULL, zerodha_pnl REAL NOT NULL, delta_pnl REAL NOT NULL)")
+                conn.execute("INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl)"
+                             " VALUES ('2026-12-15', '2026-12-15T23:55:00+05:30', 15100.0, 300.0)")
+            store = PnlHistoryStore(str(db))
+            self.assertEqual(store.get_daily_history(9999), [])
+
 
 class LiveDashboardCache(unittest.TestCase):
     def test_concurrent_polls_share_one_fetch(self):

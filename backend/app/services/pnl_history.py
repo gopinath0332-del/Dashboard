@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 from app.config import settings
 from app.models import DailyPnlItem, PnlPoint
 
+logger = logging.getLogger("dashboard.pnl_history")
 IST = timezone(timedelta(hours=5, minutes=30))
 # Zerodha's close and peak come only from 09:00-23:55 IST rows (timestamp is "YYYY-MM-DDTHH:MM:SS+05:30");
 # rows outside those hours carry no Zerodha data. PnlChart.tsx applies the same window.
@@ -46,6 +48,27 @@ class PnlHistoryStore:
             cols = {r[1] for r in conn.execute("PRAGMA table_info(pnl_snapshots);")}
             if "delta_equity" not in cols:
                 conn.execute("ALTER TABLE pnl_snapshots ADD COLUMN delta_equity REAL;")
+            if conn.execute("PRAGMA user_version;").fetchone()[0] < 1:
+                self._drop_since_entry_rows(conn)
+                conn.execute("PRAGMA user_version = 1;")
+
+    @staticmethod
+    def _drop_since_entry_rows(conn: sqlite3.Connection) -> None:
+        """One-time cleanup: rows from before the day-PnL fix hold PnL since entry, so a carried
+        position repeated on every day. The fixed sampler is the first to write delta_equity."""
+        # shortcut: if Delta never authenticated after the fix, its Zerodha-only rows go too.
+        deleted = conn.execute(
+            """
+            DELETE FROM pnl_snapshots
+            WHERE id < COALESCE(
+                (SELECT MIN(id) FROM pnl_snapshots WHERE delta_equity IS NOT NULL),
+                (SELECT MAX(id) + 1 FROM pnl_snapshots),
+                0
+            );
+            """
+        ).rowcount
+        if deleted:
+            logger.info("Removed %d PnL rows recorded before the day-PnL fix", deleted)
 
     def record_snapshot(self, zerodha_day_pnl: float, delta_equity: float | None) -> None:
         """zerodha_day_pnl is already since the previous close; Delta has no such field, so its
