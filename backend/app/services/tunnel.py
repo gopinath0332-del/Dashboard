@@ -57,6 +57,13 @@ async def _fetch_url_from_metrics(client: httpx.AsyncClient) -> Optional[str]:
     if not base:
         return None
 
+    # Not connected to Cloudflare yet: the hostname would not resolve, so do not report it.
+    try:
+        if (await client.get(f"{base}/ready")).status_code != 200:
+            return None
+    except Exception:
+        return None
+
     # 1. Newer cloudflared versions expose /quicktunnel JSON: {"hostname":"...trycloudflare.com"}
     try:
         resp = await client.get(f"{base}/quicktunnel")
@@ -133,10 +140,11 @@ def _fetch_url_from_log_file_sync() -> Optional[str]:
 
 async def discover_cloudflare_url() -> Optional[str]:
     """Discover the active trycloudflare.com URL via metrics endpoint, journalctl, or log file."""
-    async with httpx.AsyncClient(timeout=4.0) as client:
-        url = await _fetch_url_from_metrics(client)
-        if url:
-            return url
+    if settings.cloudflare_metrics_url.strip():
+        # Metrics is the only live source: the journal and log files still hold the previous
+        # run's URL right after a restart, which is how dead links reached Discord.
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            return await _fetch_url_from_metrics(client)
 
     url = await asyncio.to_thread(_fetch_url_from_journalctl_sync)
     if url:

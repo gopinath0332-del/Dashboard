@@ -10,7 +10,6 @@ if systemctl list-unit-files cloudflared.service 2>/dev/null | grep -q cloudflar
   sudo systemctl restart cloudflared
   sleep 4
   sudo systemctl status cloudflared --no-pager || true
-  echo ""
-  curl -fsS -X POST http://127.0.0.1:8000/api/tunnel/notify || true
-  echo ""
+  # No forced notify: the dashboard posts the new URL to Discord once the tunnel is connected (≤30s).
+  echo "New tunnel URL will be posted to Discord once it is connected."
 fi
