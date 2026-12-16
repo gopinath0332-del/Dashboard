@@ -33,8 +33,6 @@ def _classify_zerodha_segment(exchange: str, tradingsymbol: str) -> tuple[str, s
     sym = (tradingsymbol or "").upper()
     if ex == "MCX":
         return "MCX", "Zerodha-MCX"
-    if ex in ("NFO", "BFO") and (sym.endswith("CE") or sym.endswith("PE")):
-        return "OPTIONS", "Zerodha-Options"
     if ex in ("NFO", "BFO"):
         return "OPTIONS", "Zerodha-Options"
     return "STOCKS", "Zerodha-Stocks"

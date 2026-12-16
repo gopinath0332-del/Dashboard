@@ -202,8 +202,8 @@ async def send_discord_tunnel_notification(url: str) -> bool:
         return False
 
 
-async def check_and_notify_tunnel_url(force: bool = False) -> Optional[str]:
-    """Check current Cloudflare URL and notify Discord if it changed (or if force=True)."""
+async def check_and_notify_tunnel_url() -> Optional[str]:
+    """Check current Cloudflare URL and notify Discord if it changed."""
     global _warned_missing_url, _current_url
 
     current_url = await discover_cloudflare_url()
@@ -219,7 +219,7 @@ async def check_and_notify_tunnel_url(force: bool = False) -> Optional[str]:
 
     _warned_missing_url = False
     last_url = get_last_notified_url()
-    if force or current_url != last_url:
+    if current_url != last_url:
         sent = await send_discord_tunnel_notification(current_url)
         if sent:
             _save_last_notified_url(current_url)

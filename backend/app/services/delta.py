@@ -172,7 +172,7 @@ async def fetch_delta_data() -> tuple[
             continue
         # Delta Exchange's Positions tab displays UPNL (unrealized_pnl) for open positions;
         # realized_pnl on /v2/positions/margined reflects prior partial-close / cashflow history.
-        display_pnl = unrealized if size != 0 else realized
+        display_pnl = unrealized
 
         entry_price = float(pos.get("entry_price", 0) or 0)
         mark_price = float(pos.get("mark_price", 0) or 0)

@@ -87,15 +87,11 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now cloudflared-watchdog.timer
 
-# 3. Wait briefly for tunnel URL and trigger dashboard Discord notification
-echo "[3/3] Waiting for tunnel URL..."
+# 3. The dashboard posts the new URL to Discord by itself once the tunnel is connected (<=30s).
+echo "[3/3] Waiting for tunnel..."
 sleep 4
 sudo systemctl status "${SERVICE_NAME}" --no-pager || true
-
-if curl -fsS -X POST http://127.0.0.1:8000/api/tunnel/notify >/dev/null 2>&1; then
-  echo ""
-  echo "Triggered Discord notification via Trading Dashboard."
-fi
+echo "New tunnel URL will be posted to Discord once it is connected."
 
 echo ""
 echo "=== Cloudflare Tunnel Setup Complete ==="

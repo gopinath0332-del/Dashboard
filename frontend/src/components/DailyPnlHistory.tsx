@@ -111,7 +111,8 @@ export function DailyPnlHistory({ items }: Props) {
     });
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  // en-CA formats as YYYY-MM-DD; trading days are IST, whatever the viewer's time zone.
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
   return (
     <div className="space-y-4">

@@ -16,7 +16,7 @@ browser ──GET /api/dashboard (polls)──► FastAPI (backend/app/main.py)
                                          ├─ services/delta.py     httpx + HMAC-SHA256 signing
                                          ├─ services/health.py    systemctl + /proc system stats
                                          ├─ services/pnl_history.py  SQLite (WAL) 60s PnL snapshots
-                                         ├─ services/tunnel.py    Cloudflare quick-tunnel URL → Discord webhook
+                                         ├─ services/tunnel.py    Cloudflare quick-tunnel URL → Discord webhook (watcher loop only)
                                          └─ services/mock_data.py fake data when MOCK_MODE=true
 In production FastAPI also serves frontend/dist as a SPA (single process, port 8000).
 ```
@@ -25,7 +25,7 @@ In production FastAPI also serves frontend/dist as a SPA (single process, port 8
 
 | Path | Purpose |
 |---|---|
-| `backend/app/main.py` | FastAPI app, routes (`/api/health`, `/api/dashboard`, `/api/tunnel`, `POST /api/tunnel/notify`), background loops, SPA serving |
+| `backend/app/main.py` | FastAPI app, routes (`/api/health`, `/api/dashboard` (5s shared cache), `/api/tunnel`), background loops, SPA serving |
 | `backend/app/config.py` | `pydantic-settings` `Settings` (reads `backend/.env`) + credential discovery from the bots' own folders |
 | `backend/app/models.py` | Pydantic response models — **the API contract** |
 | `backend/app/services/` | One module per data source (see diagram) |
@@ -89,8 +89,8 @@ Before calling a change done: run `npm test` and `npm run typecheck` for fronten
   Only the existing read endpoints are in scope.
 - **Secrets:** don't read, print or commit `backend/.env`, the bots' `.env` / `access_token*` / `config.json` files,
   or anything under `backend/data/`. Use `backend/.env.example` to learn the config keys.
-- **Discord side effect:** the tunnel watcher loop runs even in mock mode, and `POST /api/tunnel/notify`
-  posts to the configured Discord webhook. Don't call that endpoint or `deploy/restart.sh` locally.
+- **Discord side effect:** the tunnel watcher loop runs even in mock mode and posts new tunnel URLs
+  to the configured Discord webhook. Don't run `deploy/restart.sh` locally.
 - `deploy/*.sh` are for the Pi (they use `sudo systemctl`, `git pull`). Don't run them on a dev machine.
 - **Git:** agents do not commit, push, rebase or reset. Leave changes in the working tree and summarise them.
 

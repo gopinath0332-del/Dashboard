@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -49,6 +49,8 @@ def _build_segment_breakdown(positions) -> list[SegmentPnlItem]:
 
 async def _sample_pnl_loop() -> None:
     last_cleanup_date = ""
+    # A failed fetch reports 0; keep the day's last real value instead so 0 never lands in history.
+    z_pnl = d_pnl = 0.0
     while True:
         try:
             if not settings.mock_mode:
@@ -59,17 +61,21 @@ async def _sample_pnl_loop() -> None:
                     if deleted:
                         logger.info("Cleaned up %d old PnL snapshot rows", deleted)
                     last_cleanup_date = today_str
+                    z_pnl = d_pnl = 0.0
 
                 # Zerodha trades 09:00 - 23:55 IST; Delta trades 24/7
                 in_indian_hours = (9, 0) <= (now.hour, now.minute) <= (23, 55)
                 if in_indian_hours:
-                    z_res, d_res = await asyncio.gather(fetch_zerodha_data(), fetch_delta_data())
-                    z_pnl = z_res[1].total
-                    d_pnl = d_res[1].total
+                    dash = await _live_dashboard()
+                    ok = {a.exchange for a in dash.auth_statuses if a.status == "Authenticated"}
+                    if "Zerodha" in ok:
+                        z_pnl = dash.zerodha_pnl.total
+                    if "Delta" in ok:
+                        d_pnl = dash.delta_pnl.total
                 else:
-                    d_res = await fetch_delta_data()
-                    z_pnl = 0.0
-                    d_pnl = d_res[1].total
+                    d_auth, d_summary, *_ = await fetch_delta_data()
+                    if d_auth.status == "Authenticated":
+                        d_pnl = d_summary.total
 
                 history_store.record_snapshot(z_pnl, d_pnl)
                 logger.debug("Recorded PnL snapshot: zerodha=%.2f delta=%.2f", z_pnl, d_pnl)
@@ -108,13 +114,6 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Trading Command Center API", version="1.0.0", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
-
 
 @app.get("/api/health")
 async def api_health() -> dict[str, str]:
@@ -130,20 +129,31 @@ async def api_tunnel() -> dict[str, object]:
     }
 
 
-@app.post("/api/tunnel/notify")
-async def api_tunnel_notify() -> dict[str, object]:
-    url = await check_and_notify_tunnel_url(force=True)
-    return {
-        "url": url,
-        "notified": bool(url and get_last_notified_url() == url),
-    }
-
-
 @app.get("/api/dashboard", response_model=DashboardResponse)
 async def get_dashboard() -> DashboardResponse:
     if settings.mock_mode:
         return build_mock_dashboard()
+    return await _live_dashboard()
 
+
+# Every open tab polls every 5-10s and the exchange keys are the bots' own (shared rate limit),
+# so all callers share one fetch per CACHE_SECONDS; the lock also stops slow fetches piling up.
+CACHE_SECONDS = 5.0
+_cache: tuple[float, DashboardResponse | None] = (float("-inf"), None)
+_cache_lock = asyncio.Lock()
+
+
+async def _live_dashboard() -> DashboardResponse:
+    global _cache
+    async with _cache_lock:
+        fetched_at, cached = _cache
+        if cached is None or time.monotonic() - fetched_at >= CACHE_SECONDS:
+            cached = await _build_live_dashboard()
+            _cache = (time.monotonic(), cached)
+        return cached
+
+
+async def _build_live_dashboard() -> DashboardResponse:
     (
         (z_auth, z_pnl, z_margin, z_pos, z_holdings, z_ord, z_quotes),
         (d_auth, d_pnl, d_margin, d_pos, d_ord),
@@ -197,7 +207,12 @@ if _FRONTEND_DIST.is_dir():
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        candidate = _FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(_FRONTEND_DIST / "index.html")
+        return FileResponse(_spa_file(_FRONTEND_DIST, full_path))
+
+
+def _spa_file(dist: Path, full_path: str) -> Path:
+    """A file inside dist, else index.html: `..` or an absolute path must never escape dist."""
+    candidate = (dist / full_path).resolve()
+    if candidate.is_relative_to(dist.resolve()) and candidate.is_file():
+        return candidate
+    return dist / "index.html"

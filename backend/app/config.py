@@ -15,8 +15,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    host: str = "0.0.0.0"
-    port: int = 8000
     mock_mode: bool = True
     pnl_sample_interval_seconds: int = 60
     pnl_retention_days: int = 90

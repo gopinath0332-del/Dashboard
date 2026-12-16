@@ -44,6 +44,7 @@ export function App() {
   });
   const [activeTab, setActiveTab] = useState<TabKey>("POSITIONS");
   const prevRejectedRef = useRef<number>(0);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -57,6 +58,9 @@ export function App() {
   }, [theme]);
 
   const fetchDashboard = useCallback(async () => {
+    // A slow backend must not pile up requests, or an older reply could overwrite a newer one.
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setLoading(true);
     try {
       const res = await fetch("/api/dashboard");
@@ -74,6 +78,7 @@ export function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard");
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [soundEnabled]);

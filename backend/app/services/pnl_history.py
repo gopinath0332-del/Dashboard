@@ -8,6 +8,9 @@ from app.config import settings
 from app.models import DailyPnlItem, PnlPoint
 
 IST = timezone(timedelta(hours=5, minutes=30))
+# Zerodha's close and peak come only from 09:00-23:55 IST rows (timestamp is "YYYY-MM-DDTHH:MM:SS+05:30");
+# rows outside those hours carry no Zerodha data. PnlChart.tsx applies the same window.
+_IN_ZERODHA_HOURS = "substr(timestamp, 12, 5) BETWEEN '09:00' AND '23:55'"
 
 
 class PnlHistoryStore:
@@ -76,26 +79,28 @@ class PnlHistoryStore:
             rows = conn.execute(
                 """
                 SELECT
-                    s.trade_date,
-                    s.zerodha_pnl,
-                    s.delta_pnl,
-                    agg.z_peak,
+                    agg.trade_date,
+                    COALESCE(z.zerodha_pnl, 0),
+                    d.delta_pnl,
+                    COALESCE(agg.z_peak, 0),
                     agg.d_peak,
                     agg.cnt
-                FROM pnl_snapshots s
-                INNER JOIN (
+                FROM (
                     SELECT
                         trade_date,
-                        MAX(id) AS max_id,
-                        MAX(zerodha_pnl) AS z_peak,
+                        MAX(CASE WHEN {in_hours} THEN id END) AS z_id,
+                        MAX(id) AS d_id,
+                        MAX(CASE WHEN {in_hours} THEN zerodha_pnl END) AS z_peak,
                         MAX(delta_pnl) AS d_peak,
                         COUNT(*) AS cnt
                     FROM pnl_snapshots
                     WHERE trade_date >= ?
                     GROUP BY trade_date
-                ) agg ON s.id = agg.max_id
-                ORDER BY s.trade_date ASC;
-                """,
+                ) agg
+                LEFT JOIN pnl_snapshots z ON z.id = agg.z_id
+                JOIN pnl_snapshots d ON d.id = agg.d_id
+                ORDER BY agg.trade_date ASC;
+                """.format(in_hours=_IN_ZERODHA_HOURS),
                 (cutoff,),
             ).fetchall()
         return [
