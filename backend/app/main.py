@@ -21,6 +21,7 @@ from app.services.pnl_history import PnlHistoryStore
 from app.services.tunnel import (
     check_and_notify_tunnel_url,
     discover_cloudflare_url,
+    get_current_tunnel_url,
     get_last_notified_url,
 )
 from app.services.zerodha import fetch_zerodha_data
@@ -152,7 +153,7 @@ async def get_dashboard() -> DashboardResponse:
         fetch_zerodha_data(),
         fetch_delta_data(),
         check_bots_health(),
-        get_system_health(get_last_notified_url()),
+        get_system_health(get_current_tunnel_url()),
     )
 
     margins: list[MarginSummary] = []

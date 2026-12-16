@@ -17,7 +17,14 @@ logger = logging.getLogger("dashboard.tunnel")
 
 _TRYCLOUDFLARE_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
 _last_notified_url: Optional[str] = None
+_current_url: Optional[str] = None
 _warned_missing_url: bool = False
+_warned_missing_webhook: bool = False
+
+
+def get_current_tunnel_url() -> Optional[str]:
+    """The URL the watcher loop last discovered: the live one, whether or not Discord got it."""
+    return _current_url
 
 
 def _state_file_path() -> Path:
@@ -139,9 +146,12 @@ async def discover_cloudflare_url() -> Optional[str]:
 
 
 async def send_discord_tunnel_notification(url: str) -> bool:
+    global _warned_missing_webhook
     webhook_url = settings.discord_webhook_url.strip()
     if not webhook_url:
-        logger.debug("Discord webhook URL not configured; skipping tunnel notification")
+        if not _warned_missing_webhook:
+            logger.warning("DISCORD_WEBHOOK_URL is not set in backend/.env; tunnel URL %s not sent", url)
+            _warned_missing_webhook = True
         return False
 
     now_str = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
@@ -186,9 +196,10 @@ async def send_discord_tunnel_notification(url: str) -> bool:
 
 async def check_and_notify_tunnel_url(force: bool = False) -> Optional[str]:
     """Check current Cloudflare URL and notify Discord if it changed (or if force=True)."""
-    global _warned_missing_url
+    global _warned_missing_url, _current_url
 
     current_url = await discover_cloudflare_url()
+    _current_url = current_url
     if not current_url:
         if not _warned_missing_url:
             logger.warning(
