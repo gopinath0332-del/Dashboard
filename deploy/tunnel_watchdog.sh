@@ -8,10 +8,12 @@ LOCAL_URL="${LOCAL_URL:-http://127.0.0.1:8000}"
 METRICS_URL="${METRICS_URL:-http://127.0.0.1:20241}"
 STATE_DIR="${STATE_DIR:-/run/cloudflared-watchdog}"
 MAX_FAILS=3
+# Public names resolve through Cloudflare DNS-over-HTTPS: the Pi's own resolver can cache
+# "not found" for a brand-new trycloudflare hostname, which would look like a dead tunnel.
+DOH="${DOH:-https://1.1.1.1/dns-query}"
 
 mkdir -p "$STATE_DIR"
 fails_file="$STATE_DIR/fails"
-good_file="$STATE_DIR/good_host"
 
 fetch() { curl -fsS --max-time 15 "$@"; }
 healthy() { rm -f "$fails_file"; exit 0; }
@@ -27,15 +29,14 @@ host="$( { fetch "$METRICS_URL/quicktunnel"; fetch "$METRICS_URL/metrics"; } 2>/
 
 if ! fetch -o /dev/null "$METRICS_URL/ready"; then
   reason="no connection to Cloudflare"
-elif [ -n "$host" ] && fetch -o /dev/null "https://$host/api/health"; then
-  echo "$host" > "$good_file"
+elif [ -z "$host" ]; then
+  reason="no quick-tunnel hostname in metrics"
+elif fetch --doh-url "$DOH" -o /dev/null "https://$host/api/health" ||
+     fetch -o /dev/null "https://$host/api/health"; then
   healthy
-elif [ -n "$host" ] && [ "$(cat "$good_file" 2>/dev/null)" = "$host" ]; then
-  reason="https://$host stopped answering"
 else
-  # Never answered from here (new hostname, or local DNS cannot resolve it yet): not proof it is dead.
-  echo "Public URL not verified yet: ${host:-unknown}"
-  healthy
+  # Also covers a URL that never worked: 3 checks (~6 min) is ample time for a new hostname to go live.
+  reason="https://$host is not answering"
 fi
 
 fails=$(( $(cat "$fails_file" 2>/dev/null || echo 0) + 1 ))

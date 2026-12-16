@@ -26,17 +26,16 @@ restarts() { cat "$STATE_DIR/restarts" 2>/dev/null | wc -l | tr -d ' '; }
 expect() { [ "$(restarts)" = "$1" ] || { echo "FAIL: $2 (restarts=$(restarts), want $1)"; exit 1; }; }
 public="https://abc-def"
 
-for _ in 1 2 3 4; do run "$public"; done
-expect 0 "a URL that never answered is not restarted"
-run ""
 run "$public"; run "$public"
 expect 0 "two failures are not enough"
 run "$public"
-expect 1 "third failure in a row restarts"
+expect 1 "a URL that never answered restarts on the third failure"
+run "$public"; run "$public"; run ""; run "$public"; run "$public"
+expect 1 "a success resets the count"
 for _ in 1 2 3 4; do run "cdn-cgi $public"; run "127.0.0.1:8000 $public"; done
 expect 1 "internet or dashboard down never restarts"
-run /ready; run /ready; run ""; run /ready; run /ready
-expect 1 "a success resets the count"
-run /ready
+run /ready; run /ready; run /ready
 expect 2 "lost connection to Cloudflare restarts"
+run /quicktunnel; run /quicktunnel; run /quicktunnel
+expect 3 "no tunnel hostname restarts"
 echo "tunnel watchdog: all checks passed"

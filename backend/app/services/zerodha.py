@@ -232,13 +232,13 @@ def _fetch_zerodha_sync() -> tuple[
         unrealized = float(pos.get("unrealised", 0) or 0)
         pnl = float(pos.get("pnl", realized + unrealized) or 0)
 
+        # Kite keeps a closed position's PnL in "unrealised"; it is booked, so count it as realized.
+        if qty == 0:
+            total_realized += pnl
+            continue
+
         total_realized += realized
         total_unrealized += unrealized
-
-        # Only include open (live) positions; closed-position realized PnL is
-        # already accumulated in total_realized above.
-        if qty == 0:
-            continue
 
         exchange_name = str(pos.get("exchange", "NSE"))
         symbol = str(pos.get("tradingsymbol", ""))

@@ -55,7 +55,7 @@ cd frontend && npm run build
 cd backend && ./venv/bin/python -c "import app.main" && ./venv/bin/python -m compileall -q app
 ```
 
-Tests are minimal (only `utils/format.test.ts`); the only backend tests are `cd backend && ./venv/bin/python -m unittest test_quotes test_delta_orders` (MCX contract pick, Delta order mapping); there is no linter yet.
+Tests are minimal (only `utils/format.test.ts`); the only backend tests are `cd backend && ./venv/bin/python -m unittest test_quotes test_delta_orders test_zerodha_pnl` (MCX contract pick, Delta order mapping, Zerodha PnL split); there is no linter yet.
 Before calling a change done: run `npm test` and `npm run typecheck` for frontend changes, the import check for backend changes, and hit `/api/dashboard` in mock mode
 (`curl -s localhost:8000/api/dashboard | head -c 500`) when you touch models or the response shape.
 
