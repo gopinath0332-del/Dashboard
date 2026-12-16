@@ -223,9 +223,12 @@ def _fetch_zerodha_sync() -> tuple[
     positions: list[PositionItem] = []
     total_realized = 0.0
     total_unrealized = 0.0
+    total_day = 0.0
 
     for idx, pos in enumerate(net_positions):
         qty = float(pos.get("quantity", 0) or 0)
+        # m2m is measured from the previous close, so a carried position counts only today's move.
+        total_day += float(pos.get("m2m", 0) or 0)
         realized = float(pos.get("realised", 0) or 0)
         unrealized = float(pos.get("unrealised", 0) or 0)
         pnl = float(pos.get("pnl", realized + unrealized) or 0)
@@ -326,6 +329,7 @@ def _fetch_zerodha_sync() -> tuple[
         unrealized=round(total_unrealized, 2),
         total=round(total_realized + total_unrealized, 2),
         currency="INR",
+        day=round(total_day, 2),
     )
 
     holdings: list[HoldingItem] = []

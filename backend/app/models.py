@@ -130,6 +130,8 @@ class ExchangePnlSummary(BaseModel):
     unrealized: float
     total: float
     currency: Literal["INR", "USD"]
+    # PnL since the previous close (Kite m2m); `total` is since entry. Zerodha only, used by daily history.
+    day: float = 0.0
 
 
 class IndexQuote(BaseModel):

@@ -44,6 +44,48 @@ class DailyHistory(unittest.TestCase):
             self.assertEqual(item.delta_pnl, 9.0)  # Delta trades 24/7: last row of the day
             self.assertEqual(item.samples, 5)
 
+    def test_delta_day_pnl_is_equity_change_since_previous_day(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = PnlHistoryStore(str(Path(tmp, "h.db")))
+            now = main.datetime.now(main.IST)
+            today = now.strftime("%Y-%m-%d")
+            yday = (now - main.timedelta(days=1)).strftime("%Y-%m-%d")
+            with sqlite3.connect(store.db_path) as conn:
+                conn.execute(
+                    "INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl, delta_equity)"
+                    " VALUES (?, ?, 0, 0, 3000.0)",
+                    (yday, f"{yday}T23:59:00+05:30"),
+                )
+            # A position carried from yesterday with +$500 lifetime UPNL moves +$20 today: equity 3020.
+            store.record_snapshot(0.0, 3020.0)
+            # It closes: UPNL becomes realized in the balance, equity unchanged, so no fake swing.
+            store.record_snapshot(0.0, 3020.0)
+            store.record_snapshot(0.0, None)  # Delta fetch failed: no equity, baseline untouched
+            [_, item] = store.get_daily_history(90)
+            self.assertEqual(item.date, today)
+            self.assertEqual(item.delta_pnl, 0.0)  # last row had no equity
+
+            store.record_snapshot(0.0, 3015.5)
+            [_, item] = store.get_daily_history(90)
+            self.assertEqual(item.delta_pnl, 15.5)
+            self.assertEqual(item.delta_peak, 20.0)
+
+    def test_first_day_measures_from_first_equity_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = PnlHistoryStore(str(Path(tmp, "h.db")))
+            store.record_snapshot(0.0, 2500.0)
+            store.record_snapshot(0.0, 2490.0)
+            [item] = store.get_daily_history(90)
+            self.assertEqual(item.delta_pnl, -10.0)
+
+    def test_old_database_gets_equity_column(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp, "h.db")
+            with sqlite3.connect(db) as conn:
+                conn.execute("CREATE TABLE pnl_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, trade_date TEXT"
+                             " NOT NULL, timestamp TEXT NOT NULL, zerodha_pnl REAL NOT NULL, delta_pnl REAL NOT NULL)")
+            PnlHistoryStore(str(db)).record_snapshot(100.0, 1000.0)
+
 
 class LiveDashboardCache(unittest.TestCase):
     def test_concurrent_polls_share_one_fetch(self):

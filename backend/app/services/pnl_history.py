@@ -42,18 +42,51 @@ class PnlHistoryStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_pnl_trade_date ON pnl_snapshots (trade_date);"
             )
+            # Databases created before delta_equity existed need the column added.
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(pnl_snapshots);")}
+            if "delta_equity" not in cols:
+                conn.execute("ALTER TABLE pnl_snapshots ADD COLUMN delta_equity REAL;")
 
-    def record_snapshot(self, zerodha_pnl: float, delta_pnl: float) -> None:
+    def record_snapshot(self, zerodha_day_pnl: float, delta_equity: float | None) -> None:
+        """zerodha_day_pnl is already since the previous close; Delta has no such field, so its
+        day PnL is equity now minus the last equity recorded on an earlier day."""
         now = datetime.now(IST)
         trade_date = now.strftime("%Y-%m-%d")
         ts = now.isoformat(timespec="seconds")
         with self._connect() as conn:
+            delta_pnl = 0.0
+            if delta_equity is not None:
+                # shortcut: deposits/withdrawals on Delta count as PnL for that day; subtract
+                # wallet transfers here if they start to distort the history.
+                row = conn.execute(
+                    """
+                    SELECT delta_equity FROM pnl_snapshots
+                    WHERE delta_equity IS NOT NULL AND trade_date < ?
+                    ORDER BY id DESC LIMIT 1;
+                    """,
+                    (trade_date,),
+                ).fetchone() or conn.execute(
+                    # No earlier day yet (first run): measure from today's first equity sample.
+                    """
+                    SELECT delta_equity FROM pnl_snapshots
+                    WHERE delta_equity IS NOT NULL AND trade_date = ?
+                    ORDER BY id ASC LIMIT 1;
+                    """,
+                    (trade_date,),
+                ).fetchone()
+                delta_pnl = delta_equity - row[0] if row else 0.0
             conn.execute(
                 """
-                INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl)
-                VALUES (?, ?, ?, ?);
+                INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl, delta_equity)
+                VALUES (?, ?, ?, ?, ?);
                 """,
-                (trade_date, ts, round(zerodha_pnl, 2), round(delta_pnl, 2)),
+                (
+                    trade_date,
+                    ts,
+                    round(zerodha_day_pnl, 2),
+                    round(delta_pnl, 2),
+                    None if delta_equity is None else round(delta_equity, 4),
+                ),
             )
 
     def get_today_history(self) -> list[PnlPoint]:

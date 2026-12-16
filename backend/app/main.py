@@ -50,7 +50,8 @@ def _build_segment_breakdown(positions) -> list[SegmentPnlItem]:
 async def _sample_pnl_loop() -> None:
     last_cleanup_date = ""
     # A failed fetch reports 0; keep the day's last real value instead so 0 never lands in history.
-    z_pnl = d_pnl = 0.0
+    z_pnl = 0.0
+    d_equity: float | None = None
     while True:
         try:
             if not settings.mock_mode:
@@ -61,7 +62,7 @@ async def _sample_pnl_loop() -> None:
                     if deleted:
                         logger.info("Cleaned up %d old PnL snapshot rows", deleted)
                     last_cleanup_date = today_str
-                    z_pnl = d_pnl = 0.0
+                    z_pnl = 0.0
 
                 # Zerodha trades 09:00 - 23:55 IST; Delta trades 24/7
                 in_indian_hours = (9, 0) <= (now.hour, now.minute) <= (23, 55)
@@ -69,16 +70,17 @@ async def _sample_pnl_loop() -> None:
                     dash = await _live_dashboard()
                     ok = {a.exchange for a in dash.auth_statuses if a.status == "Authenticated"}
                     if "Zerodha" in ok:
-                        z_pnl = dash.zerodha_pnl.total
-                    if "Delta" in ok:
-                        d_pnl = dash.delta_pnl.total
+                        z_pnl = dash.zerodha_pnl.day
+                    d_margin = next((m for m in dash.margins if m.exchange == "Delta"), None)
+                    if "Delta" in ok and d_margin:
+                        d_equity = d_margin.total + dash.delta_pnl.unrealized
                 else:
-                    d_auth, d_summary, *_ = await fetch_delta_data()
-                    if d_auth.status == "Authenticated":
-                        d_pnl = d_summary.total
+                    d_auth, d_summary, d_margin, *_ = await fetch_delta_data()
+                    if d_auth.status == "Authenticated" and d_margin:
+                        d_equity = d_margin.total + d_summary.unrealized
 
-                history_store.record_snapshot(z_pnl, d_pnl)
-                logger.debug("Recorded PnL snapshot: zerodha=%.2f delta=%.2f", z_pnl, d_pnl)
+                history_store.record_snapshot(z_pnl, d_equity)
+                logger.debug("Recorded PnL snapshot: zerodha=%.2f delta_equity=%s", z_pnl, d_equity)
         except Exception:
             logger.exception("Error in background PnL sampler")
 

@@ -239,6 +239,7 @@ def build_mock_dashboard() -> DashboardResponse:
             unrealized=9650.0,
             total=13900.0,
             currency="INR",
+            day=5200.0,
         ),
         delta_pnl=ExchangePnlSummary(
             realized=60.5,

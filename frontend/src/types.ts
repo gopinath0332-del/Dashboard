@@ -17,6 +17,7 @@ export interface ExchangePnlSummary {
   unrealized: number;
   total: number;
   currency: "INR" | "USD";
+  day?: number; // PnL since the previous close (Zerodha m2m); total is since entry
 }
 
 export interface IndexQuote {
