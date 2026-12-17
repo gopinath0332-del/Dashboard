@@ -50,6 +50,21 @@ class ZerodhaPnl(unittest.TestCase):
         self.assertEqual(pnl.day, 900.0)
         self.assertEqual(pnl.total, 16113.25)  # positions view still shows PnL since entry
 
+    def test_margins_priced_at_entry_and_order_price(self):
+        kite = MagicMock()
+        kite.order_margins.side_effect = lambda reqs: [{"total": 1000.0 * (i + 1)} for i in range(len(reqs))]
+        out = zerodha._order_margins(kite, [
+            ("MCX", "A", "BUY", "NRML", 2, 7414.0),
+            ("MCX", "B", "SELL", "NRML", 0, 7400.0),  # cancelled / closed: skipped
+            ("NFO", "C", "BUY", "NRML", 75, 0.0),     # unknown price: skipped
+            ("NFO", "D", "SELL", "NRML", -75, 120.0),
+        ])
+        self.assertEqual(out, [1000.0, 0.0, 0.0, 2000.0])
+        reqs = kite.order_margins.call_args[0][0]
+        self.assertEqual([r["order_type"] for r in reqs], ["LIMIT", "LIMIT"])
+        self.assertEqual([r["price"] for r in reqs], [7414.0, 120.0])  # fixed price, not live LTP
+        self.assertEqual(reqs[1]["quantity"], 75)
+
 
 if __name__ == "__main__":
     unittest.main()

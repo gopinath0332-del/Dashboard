@@ -79,6 +79,11 @@ export function OrdersPanel({ orders }: Props) {
                     {ord.filled_quantity}/{ord.quantity} @{" "}
                     {formatCurrency(ord.price, ord.exchange === "Zerodha" ? "INR" : "USD")}
                   </span>
+                  {ord.margin != null && (
+                    <span className="text-slate-500">
+                      · Margin {formatCurrency(ord.margin, ord.exchange === "Zerodha" ? "INR" : "USD")}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">

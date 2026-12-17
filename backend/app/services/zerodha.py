@@ -110,6 +110,35 @@ def _fetch_quotes(kite: KiteConnect, raw_positions: dict) -> list[IndexQuote]:
         return []
 
 
+def _order_price(order: dict) -> float:
+    return float(order.get("average_price") or order.get("price") or order.get("trigger_price") or 0)
+
+
+def _order_margins(kite: KiteConnect, legs: list[tuple]) -> list[float]:
+    """Margin Kite blocks for each (exchange, symbol, side, product, qty, price) leg, in input order; 0 if unknown.
+
+    Priced as a LIMIT at the given price (entry / fill price), not MARKET, so the figure stays
+    fixed instead of following the live price on every poll.
+    """
+    reqs = [
+        {"exchange": ex, "tradingsymbol": sym, "transaction_type": str(side).upper(), "variety": "regular",
+         "product": product, "order_type": "LIMIT", "quantity": abs(int(qty)), "price": price}
+        for ex, sym, side, product, qty, price in legs
+    ]
+    valid = [i for i, r in enumerate(reqs) if r["quantity"] > 0 and r["price"] > 0]
+    out = [0.0] * len(reqs)
+    if not valid:
+        return out
+    try:
+        results = kite.order_margins([reqs[i] for i in valid]) or []
+    except Exception as exc:
+        logger.debug("Could not fetch order_margins: %s", exc)
+        return out
+    for i, item in zip(valid, results):  # Kite answers in request order
+        out[i] = float(item.get("total", 0) or 0)
+    return out
+
+
 def _fetch_zerodha_sync() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -194,31 +223,17 @@ def _fetch_zerodha_sync() -> tuple[
 
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
 
-    # Fetch exact margin/capital blocked per open position via Kite order_margins
     open_for_margin = [p for p in net_positions if float(p.get("quantity", 0) or 0) != 0]
-    margin_by_key: dict[tuple[str, str], float] = {}
-    if open_for_margin:
-        try:
-            margin_reqs = [
-                {
-                    "exchange": p.get("exchange", "NSE"),
-                    "tradingsymbol": p.get("tradingsymbol", ""),
-                    "transaction_type": "SELL" if float(p.get("quantity", 0) or 0) < 0 else "BUY",
-                    "variety": "regular",
-                    "product": p.get("product", "NRML"),
-                    "order_type": "MARKET",
-                    "quantity": abs(int(float(p.get("quantity", 0) or 0))),
-                }
-                for p in open_for_margin
-            ]
-            for m_item in kite.order_margins(margin_reqs) or []:
-                m_key = (
-                    str(m_item.get("exchange", "")),
-                    str(m_item.get("tradingsymbol", "")),
-                )
-                margin_by_key[m_key] = float(m_item.get("total", 0) or 0)
-        except Exception as exc:
-            logger.debug("Could not fetch order_margins: %s", exc)
+    position_margins = _order_margins(kite, [
+        (p.get("exchange", "NSE"), p.get("tradingsymbol", ""),
+         "SELL" if float(p.get("quantity", 0) or 0) < 0 else "BUY",
+         p.get("product", "NRML"), float(p.get("quantity", 0) or 0), float(p.get("average_price", 0) or 0))
+        for p in open_for_margin
+    ])
+    margin_by_key = {
+        (str(p.get("exchange", "")), str(p.get("tradingsymbol", ""))): m
+        for p, m in zip(open_for_margin, position_margins)
+    }
 
     positions: list[PositionItem] = []
     total_realized = 0.0
@@ -279,8 +294,16 @@ def _fetch_zerodha_sync() -> tuple[
             )
         )
 
+    raw_orders = list(reversed(raw_orders or []))
+    order_margins = _order_margins(kite, [
+        (o.get("exchange", "NSE"), o.get("tradingsymbol", ""), o.get("transaction_type", "BUY"),
+         o.get("product", "NRML"),
+         0 if str(o.get("status", "")).upper() == "CANCELLED" else float(o.get("quantity", 0) or 0),  # nothing blocked
+         _order_price(o))
+        for o in raw_orders
+    ])
     orders: list[OrderItem] = []
-    for ord_raw in reversed(raw_orders or []):
+    for ord_raw, ord_margin in zip(raw_orders, order_margins):
         status_str = str(ord_raw.get("status", "")).upper()
         ex_name = str(ord_raw.get("exchange", "NSE"))
         sym = str(ord_raw.get("tradingsymbol", ""))
@@ -296,6 +319,7 @@ def _fetch_zerodha_sync() -> tuple[
                 quantity=float(ord_raw.get("quantity", 0) or 0),
                 filled_quantity=float(ord_raw.get("filled_quantity", 0) or 0),
                 price=float(ord_raw.get("average_price") or ord_raw.get("price") or 0),
+                margin=round(ord_margin, 2) if ord_margin > 0 else None,
                 status=status_str,
                 is_rejected=status_str == "REJECTED",
                 status_message=str(ord_raw.get("status_message") or ""),
