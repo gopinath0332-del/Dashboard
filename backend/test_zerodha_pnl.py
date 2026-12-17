@@ -65,6 +65,18 @@ class ZerodhaPnl(unittest.TestCase):
         self.assertEqual([r["price"] for r in reqs], [7414.0, 120.0])  # fixed price, not live LTP
         self.assertEqual(reqs[1]["quantity"], 75)
 
+    def test_margin_is_kept_until_position_changes(self):
+        kite = MagicMock()
+        cache: dict = {}
+        leg = [("MCX", "A", "BUY", "NRML", 2, 7414.0)]
+        kite.order_margins.return_value = [{"total": 45329.75}]
+        self.assertEqual(zerodha._cached_margins(kite, cache, [("A", 2)], leg), [45329.75])
+        kite.order_margins.return_value = [{"total": 45330.0}]  # Kite's estimate wobbles
+        self.assertEqual(zerodha._cached_margins(kite, cache, [("A", 2)], leg), [45329.75])
+        self.assertEqual(kite.order_margins.call_count, 1)
+        self.assertEqual(zerodha._cached_margins(kite, cache, [("A", 4)], leg), [45330.0])  # qty changed
+        self.assertEqual(list(cache), [("A", 4)])  # stale key dropped
+
 
 if __name__ == "__main__":
     unittest.main()

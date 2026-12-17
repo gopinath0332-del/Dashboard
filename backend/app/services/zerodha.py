@@ -24,6 +24,10 @@ _OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
 logger = logging.getLogger("dashboard.zerodha")
 
 IST = timezone(timedelta(hours=5, minutes=30))
+# Kite's margin estimate wobbles every tick even at a fixed price, so the first answer for a
+# position / order is kept until its qty or price changes (the key), or it disappears.
+_position_margin_cache: dict[tuple, float] = {}
+_order_margin_cache: dict[tuple, float] = {}
 MCX_COMMODITIES = ("CRUDEOILM", "GOLDPETAL")
 _mcx_cache: tuple[Optional[date], list[dict]] = (None, [])
 
@@ -139,6 +143,17 @@ def _order_margins(kite: KiteConnect, legs: list[tuple]) -> list[float]:
     return out
 
 
+def _cached_margins(kite: KiteConnect, cache: dict[tuple, float], keys: list[tuple], legs: list[tuple]) -> list[float]:
+    """_order_margins, but each key's first non-zero answer is reused; keys no longer present are dropped."""
+    missing = [i for i, k in enumerate(keys) if k not in cache]
+    for i, m in zip(missing, _order_margins(kite, [legs[i] for i in missing])):
+        if m > 0:
+            cache[keys[i]] = m
+    for k in set(cache) - set(keys):
+        del cache[k]
+    return [cache.get(k, 0.0) for k in keys]
+
+
 def _fetch_zerodha_sync() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -224,7 +239,10 @@ def _fetch_zerodha_sync() -> tuple[
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
 
     open_for_margin = [p for p in net_positions if float(p.get("quantity", 0) or 0) != 0]
-    position_margins = _order_margins(kite, [
+    position_margins = _cached_margins(kite, _position_margin_cache, [
+        (p.get("exchange"), p.get("tradingsymbol"), p.get("product"), p.get("quantity"), p.get("average_price"))
+        for p in open_for_margin
+    ], [
         (p.get("exchange", "NSE"), p.get("tradingsymbol", ""),
          "SELL" if float(p.get("quantity", 0) or 0) < 0 else "BUY",
          p.get("product", "NRML"), float(p.get("quantity", 0) or 0), float(p.get("average_price", 0) or 0))
@@ -295,7 +313,9 @@ def _fetch_zerodha_sync() -> tuple[
         )
 
     raw_orders = list(reversed(raw_orders or []))
-    order_margins = _order_margins(kite, [
+    order_margins = _cached_margins(kite, _order_margin_cache, [
+        (o.get("order_id"), o.get("status"), o.get("quantity"), _order_price(o)) for o in raw_orders
+    ], [
         (o.get("exchange", "NSE"), o.get("tradingsymbol", ""), o.get("transaction_type", "BUY"),
          o.get("product", "NRML"),
          # Cancelled orders and pending stop-losses (exits) block no margin of their own.
