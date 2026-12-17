@@ -66,7 +66,7 @@ class OrderItem(BaseModel):
     quantity: float
     filled_quantity: float
     price: float
-    margin: Optional[float] = None  # margin the order blocks at its price (Zerodha only)
+    margin: Optional[float] = None  # margin the order blocks at its price
     status: str
     is_rejected: bool = False
     status_message: str = ""

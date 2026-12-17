@@ -20,6 +20,12 @@ class ToOrder(unittest.TestCase):
     def test_cancelled_is_not_rejected(self):
         self.assertFalse(_to_order({"state": "cancelled"}).is_rejected)
 
+    def test_margin_is_notional_over_leverage(self):
+        raw = {"state": "closed", "size": 3024, "unfilled_size": 0, "average_fill_price": "0.04"}
+        self.assertEqual(_to_order(raw, contract_value=1, leverage=10).margin, 12.1)
+        self.assertIsNone(_to_order(raw).margin)  # leverage unknown
+        self.assertIsNone(_to_order({**raw, "reduce_only": True}, 1, 10).margin)  # stop-loss / exit
+
 
 if __name__ == "__main__":
     unittest.main()

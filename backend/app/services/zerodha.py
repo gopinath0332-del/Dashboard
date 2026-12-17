@@ -298,7 +298,8 @@ def _fetch_zerodha_sync() -> tuple[
     order_margins = _order_margins(kite, [
         (o.get("exchange", "NSE"), o.get("tradingsymbol", ""), o.get("transaction_type", "BUY"),
          o.get("product", "NRML"),
-         0 if str(o.get("status", "")).upper() == "CANCELLED" else float(o.get("quantity", 0) or 0),  # nothing blocked
+         # Cancelled orders and pending stop-losses (exits) block no margin of their own.
+         0 if str(o.get("status", "")).upper() in ("CANCELLED", "TRIGGER PENDING") else float(o.get("quantity", 0) or 0),
          _order_price(o))
         for o in raw_orders
     ])

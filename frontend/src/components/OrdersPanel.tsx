@@ -94,7 +94,8 @@ export function OrdersPanel({ orders }: Props) {
                         : "bg-slate-800 text-slate-300"
                     }`}
                   >
-                    {ord.status}
+                    {/* Our bots only use trigger orders as stop-losses */}
+                    {ord.status === "TRIGGER PENDING" ? "STOP LOSS" : ord.status}
                   </span>
                   <span className="text-xs text-slate-500">{ord.timestamp}</span>
                 </div>

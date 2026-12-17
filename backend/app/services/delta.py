@@ -22,6 +22,8 @@ logger = logging.getLogger("dashboard.delta")
 
 IST = timezone(timedelta(hours=5, minutes=30))
 _history_cache: tuple[float, list[dict]] = (float("-inf"), [])
+# product_id -> (fetched_at, contract_value, leverage); both change rarely, so refresh every 10 min.
+_spec_cache: dict[object, tuple[float, float, float]] = {}
 
 
 def _sign_request(api_secret: str, method: str, path: str, query: str = "", body: str = "") -> tuple[str, str]:
@@ -70,6 +72,26 @@ async def _order_history(client: httpx.AsyncClient, api_key: str, api_secret: st
     return rows
 
 
+async def _product_specs(
+    client: httpx.AsyncClient, api_key: str, api_secret: str, orders: list[dict]
+) -> dict[object, tuple[float, float]]:
+    """(contract_value, leverage) per product_id, to price each order's margin. A failure caches zeros (no margin shown)."""
+    for o in orders:
+        pid, sym = o.get("product_id"), o.get("product_symbol")
+        if pid is None or not sym or time.monotonic() - _spec_cache.get(pid, (float("-inf"),))[0] < 600:
+            continue
+        contract_value = leverage = 0.0
+        try:
+            product = (await _delta_get(client, api_key, api_secret, f"/v2/products/{sym}")).get("result") or {}
+            lev = (await _delta_get(client, api_key, api_secret, f"/v2/products/{pid}/orders/leverage")).get("result") or {}
+            contract_value = float(product.get("contract_value", 0) or 0)
+            leverage = float(lev.get("leverage", 0) or 0)
+        except Exception as exc:
+            logger.warning("Could not fetch Delta product spec for %s: %s", sym, exc)
+        _spec_cache[pid] = (time.monotonic(), contract_value, leverage)
+    return {pid: (cv, lev) for pid, (_, cv, lev) in _spec_cache.items()}
+
+
 def _ist_time(value: object) -> str:
     """Delta sends ISO-8601 or epoch microseconds; show IST in the same format as Zerodha."""
     text = str(value or "")
@@ -83,10 +105,16 @@ def _ist_time(value: object) -> str:
     return moment.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _to_order(raw: dict) -> OrderItem:
+def _to_order(raw: dict, contract_value: float = 0.0, leverage: float = 0.0) -> OrderItem:
     state = str(raw.get("state", "")).lower()
     size = float(raw.get("size", 0) or 0)
     unfilled = float(raw.get("unfilled_size", 0) or 0)
+    filled = max(0.0, size - unfilled)
+    price = float(raw.get("average_fill_price") or raw.get("limit_price") or raw.get("stop_price") or 0)
+    margin = None
+    # Exit / stop-loss orders (reduce_only) and cancelled ones block no margin of their own.
+    if leverage > 0 and not raw.get("reduce_only") and state != "cancelled":
+        margin = round(price * (filled or size) * contract_value / leverage, 2) or None
     # "pending" is a stop order waiting for its trigger; "closed" means fully filled.
     status = {"pending": "TRIGGER PENDING", "closed": "COMPLETE"}.get(state, state.upper())
     return OrderItem(
@@ -97,8 +125,9 @@ def _to_order(raw: dict) -> OrderItem:
         side=str(raw.get("side", "buy")).upper(),  # type: ignore[arg-type]
         order_type=str(raw.get("order_type", "limit_order")),
         quantity=size,
-        filled_quantity=max(0.0, size - unfilled),
-        price=float(raw.get("average_fill_price") or raw.get("limit_price") or raw.get("stop_price") or 0),
+        filled_quantity=filled,
+        price=price,
+        margin=margin,
         status=status,
         # A cancelled order (e.g. an unused stop-loss) is not a rejection and must not raise the alert.
         is_rejected=state == "rejected",
@@ -136,6 +165,9 @@ async def fetch_delta_data() -> tuple[
             bal_res = await _delta_get(client, api_key, api_secret, "/v2/wallet/balances")
             # /v2/orders is active orders only; filled and cancelled ones live here.
             history = await _order_history(client, api_key, api_secret)
+            # History wins if an order shows up in both calls (it filled between them).
+            raw_orders = {o.get("id"): o for o in [*(ord_res.get("result") or []), *history]}
+            specs = await _product_specs(client, api_key, api_secret, list(raw_orders.values()))
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         status = "Auth Error" if code in (401, 403) else "Unreachable"
@@ -203,9 +235,7 @@ async def fetch_delta_data() -> tuple[
             )
         )
 
-    # History wins if an order shows up in both calls (it filled between them).
-    raw_orders = {o.get("id"): o for o in [*(ord_res.get("result") or []), *history]}
-    orders = [_to_order(o) for o in raw_orders.values()]
+    orders = [_to_order(o, *specs.get(o.get("product_id"), (0.0, 0.0))) for o in raw_orders.values()]
 
     total_balance = 0.0
     available_balance = 0.0
