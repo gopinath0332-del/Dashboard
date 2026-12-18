@@ -54,6 +54,8 @@ class PositionItem(BaseModel):
     leverage: Optional[float] = None
     mark_price: Optional[float] = None
     liquidation_price: Optional[float] = None
+    stop_loss_price: Optional[float] = None  # trigger of the open stop-loss order; moves if trailing
+    stop_loss_trailing: bool = False
 
 
 class OrderItem(BaseModel):

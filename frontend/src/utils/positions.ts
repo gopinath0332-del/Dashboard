@@ -17,3 +17,13 @@ export function pickTopMovers(positions: PositionItem[]): {
   }
   return { gainer, loser };
 }
+
+/**
+ * How far (% of LTP) price must move against the position to hit its stop-loss.
+ * Zero or negative means the stop level is already crossed; null means no stop-loss order.
+ */
+export function stopDistancePct(pos: PositionItem): number | null {
+  if (!pos.stop_loss_price || pos.ltp <= 0) return null;
+  const gap = pos.side === "LONG" ? pos.ltp - pos.stop_loss_price : pos.stop_loss_price - pos.ltp;
+  return (gap / pos.ltp) * 100;
+}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PositionItem } from "../types";
-import { pickTopMovers } from "./positions.ts";
+import { pickTopMovers, stopDistancePct } from "./positions.ts";
 
 const pos = (symbol: string, total_pnl: number, pnl_pct: number) =>
   ({ symbol, total_pnl, pnl_pct }) as PositionItem;
@@ -27,4 +27,13 @@ test("all in loss: no gainer", () => {
 test("flat and empty books have neither", () => {
   assert.deepEqual(pickTopMovers([pos("A", 0, 0)]), { gainer: null, loser: null });
   assert.deepEqual(pickTopMovers([]), { gainer: null, loser: null });
+});
+
+test("stop distance is measured against the position's side", () => {
+  const at = (side: string, stop_loss_price: number | null) =>
+    stopDistancePct({ side, ltp: 100, stop_loss_price } as PositionItem);
+  assert.equal(at("LONG", 95), 5);
+  assert.equal(at("SHORT", 105), 5);
+  assert.equal(at("LONG", 102), -2); // already crossed
+  assert.equal(at("LONG", null), null);
 });

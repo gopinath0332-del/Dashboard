@@ -115,6 +115,8 @@ def build_mock_dashboard() -> DashboardResponse:
             leverage=10.0,
             mark_price=97275.0,
             liquidation_price=87120.0,
+            stop_loss_price=95300.0,
+            stop_loss_trailing=True,
         ),
         PositionItem(
             id="mock-delta-eth",

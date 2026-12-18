@@ -2,12 +2,43 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
-import { pickTopMovers } from "../utils/positions";
+import { pickTopMovers, stopDistancePct } from "../utils/positions";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
   positions: PositionItem[];
   orders?: OrderItem[];
+}
+
+function StopLossInfo({ pos }: { pos: PositionItem }) {
+  const distPct = stopDistancePct(pos);
+  if (!pos.stop_loss_price || distPct === null) {
+    return <span className="font-medium text-amber-400">No stop-loss order</span>;
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
+        <span>
+          {pos.stop_loss_trailing ? "Trailing SL" : "SL"}:{" "}
+          <strong className="text-slate-200">
+            {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
+          </strong>
+        </span>
+        <span className={`font-semibold ${distPct > 0 ? "text-slate-200" : "text-rose-400"}`}>
+          {distPct > 0 ? `${distPct.toFixed(1)}% away` : "Stop crossed"}
+        </span>
+      </div>
+      {/* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */}
+      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+        <div
+          className={`h-full rounded-full ${
+            distPct < 2 ? "bg-rose-500" : distPct < 5 ? "bg-amber-400" : "bg-emerald-500"
+          }`}
+          style={{ width: `${Math.min(100, Math.max(0, distPct * 5))}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 function PositionCard({ pos }: { pos: PositionItem }) {
@@ -16,12 +47,6 @@ function PositionCard({ pos }: { pos: PositionItem }) {
     pos.notional_value && pos.notional_value > 0
       ? pos.notional_value
       : Math.abs(pos.quantity) * pos.entry_price;
-
-  // Compute liquidation distance % for crypto futures when available
-  let liqDistPct: number | null = null;
-  if (pos.liquidation_price && pos.ltp > 0) {
-    liqDistPct = Math.abs((pos.ltp - pos.liquidation_price) / pos.ltp) * 100;
-  }
 
   return (
     <div
@@ -86,25 +111,9 @@ function PositionCard({ pos }: { pos: PositionItem }) {
         </div>
       </div>
 
-      {/* Optional Liquidation Distance Bar for Crypto */}
-      {pos.liquidation_price && liqDistPct !== null && (
-        <div className="mt-2.5 space-y-1 border-t border-slate-800/60 pt-2 text-xs">
-          <div className="flex justify-between text-slate-400">
-            <span>
-              Liq: <strong className="text-slate-200">{formatCurrency(pos.liquidation_price, pos.currency, false, true)}</strong>
-            </span>
-            <span className={liqDistPct < 10 ? "font-semibold text-rose-400" : "text-slate-400"}>
-              {liqDistPct.toFixed(1)}% buffer
-            </span>
-          </div>
-          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full ${
-                liqDistPct < 10 ? "bg-rose-500" : liqDistPct < 25 ? "bg-amber-400" : "bg-emerald-500"
-              }`}
-              style={{ width: `${Math.min(100, Math.max(6, liqDistPct * 2))}%` }}
-            />
-          </div>
+      {pos.exchange === "Delta" && (
+        <div className="mt-2.5 border-t border-slate-800/60 pt-2 text-xs">
+          <StopLossInfo pos={pos} />
         </div>
       )}
     </div>
@@ -117,14 +126,14 @@ function ExchangeSection({
   items,
   emptyText,
   viewMode,
-  showLiqColumn = false,
+  showStopColumn = false,
 }: {
   title: string;
   subtitle: string;
   items: PositionItem[];
   emptyText: string;
   viewMode: "CARDS" | "HEATMAP" | "TABLE";
-  showLiqColumn?: boolean;
+  showStopColumn?: boolean;
 }) {
   const totalInvested = items.reduce((acc, pos) => {
     const inv =
@@ -198,7 +207,7 @@ function ExchangeSection({
                 <th className="pb-2 pr-2 text-right font-medium">Qty</th>
                 <th className="pb-2 pr-2 text-right font-medium">Invested</th>
                 <th className="pb-2 pr-2 text-right font-medium">Entry → LTP</th>
-                {showLiqColumn && <th className="pb-2 pr-2 text-right font-medium">Liq Buffer</th>}
+                {showStopColumn && <th className="pb-2 pl-4 pr-2 font-medium">Stop-loss</th>}
                 <th className="pb-2 text-right font-medium">PnL</th>
               </tr>
             </thead>
@@ -208,10 +217,6 @@ function ExchangeSection({
                   pos.notional_value && pos.notional_value > 0
                     ? pos.notional_value
                     : Math.abs(pos.quantity) * pos.entry_price;
-                const liqDistPct =
-                  pos.liquidation_price && pos.ltp > 0
-                    ? Math.abs((pos.ltp - pos.liquidation_price) / pos.ltp) * 100
-                    : null;
                 return (
                   <tr key={pos.id} className="hover:bg-slate-800/30">
                     <td className="py-2.5 pr-2">
@@ -239,37 +244,9 @@ function ExchangeSection({
                         {formatCurrency(pos.ltp, pos.currency, false, true)}
                       </span>
                     </td>
-                    {showLiqColumn && (
-                      <td className="py-2.5 pr-2 text-right">
-                        {liqDistPct !== null ? (
-                          <div className="inline-flex flex-col items-end gap-1">
-                            <span
-                              className={`text-xs font-medium ${
-                                liqDistPct < 10
-                                  ? "text-rose-400"
-                                  : liqDistPct < 25
-                                    ? "text-amber-400"
-                                    : "text-emerald-400"
-                              }`}
-                            >
-                              {liqDistPct.toFixed(1)}%
-                            </span>
-                            <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-800">
-                              <div
-                                className={`h-full rounded-full ${
-                                  liqDistPct < 10
-                                    ? "bg-rose-500"
-                                    : liqDistPct < 25
-                                      ? "bg-amber-400"
-                                      : "bg-emerald-500"
-                                }`}
-                                style={{ width: `${Math.min(100, Math.max(8, liqDistPct * 2))}%` }}
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-600">--</span>
-                        )}
+                    {showStopColumn && (
+                      <td className="py-2.5 pl-4 pr-2">
+                        <StopLossInfo pos={pos} />
                       </td>
                     )}
                     <td className={`py-2.5 text-right font-semibold ${pnlColorClass(pos.total_pnl)}`}>
@@ -443,7 +420,7 @@ export function PositionsTable({ positions, orders = [] }: Props) {
           items={deltaPositions}
           emptyText="No open Delta positions."
           viewMode={viewMode}
-          showLiqColumn
+          showStopColumn
         />
       </div>
     </div>

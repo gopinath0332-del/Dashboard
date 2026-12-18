@@ -136,6 +136,21 @@ def _to_order(raw: dict, contract_value: float = 0.0, leverage: float = 0.0) -> 
     )
 
 
+def _find_stop(orders: list[dict], symbol: str, size: float, mark_price: float) -> tuple[Optional[float], bool]:
+    """(trigger price, is trailing) of the waiting stop-loss that would fire first for a position."""
+    exit_side = "buy" if size < 0 else "sell"
+    stops = [
+        (float(o["stop_price"]), bool(float(o.get("trail_amount") or 0)))
+        for o in orders
+        if o.get("product_symbol") == symbol
+        and o.get("state") == "pending"
+        and o.get("stop_order_type") == "stop_loss_order"
+        and o.get("side") == exit_side
+        and o.get("stop_price")
+    ]
+    return min(stops, key=lambda s: abs(s[0] - mark_price), default=(None, False))
+
+
 async def fetch_delta_data() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -211,6 +226,9 @@ async def fetch_delta_data() -> tuple[
         liq_price = float(pos.get("liquidation_price", 0) or 0)
         margin = float(pos.get("margin", 0) or 0)
         pnl_pct = (display_pnl / margin * 100.0) if margin > 0 else 0.0
+        stop_price, trailing = _find_stop(
+            list(raw_orders.values()), str(pos.get("product_symbol", "")), size, mark_price
+        )
 
         positions.append(
             PositionItem(
@@ -232,6 +250,8 @@ async def fetch_delta_data() -> tuple[
                 leverage=float(pos.get("leverage", 0) or 0) or None,
                 mark_price=round(mark_price, 6) if mark_price else None,
                 liquidation_price=round(liq_price, 6) if liq_price else None,
+                stop_loss_price=stop_price,
+                stop_loss_trailing=trailing,
             )
         )
 

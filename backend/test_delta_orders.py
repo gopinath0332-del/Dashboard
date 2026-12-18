@@ -1,7 +1,7 @@
 """Run from backend/: ./venv/bin/python -m unittest test_delta_orders"""
 import unittest
 
-from app.services.delta import _to_order
+from app.services.delta import _find_stop, _to_order
 
 
 class ToOrder(unittest.TestCase):
@@ -25,6 +25,23 @@ class ToOrder(unittest.TestCase):
         self.assertEqual(_to_order(raw, contract_value=1, leverage=10).margin, 12.1)
         self.assertIsNone(_to_order(raw).margin)  # leverage unknown
         self.assertIsNone(_to_order({**raw, "reduce_only": True}, 1, 10).margin)  # stop-loss / exit
+
+
+class FindStop(unittest.TestCase):
+    def test_picks_nearest_waiting_stop_loss(self):
+        sl = {"product_symbol": "WLDUSD", "state": "pending", "stop_order_type": "stop_loss_order",
+              "side": "sell", "stop_price": "0.19", "trail_amount": None}
+        orders = [
+            sl,
+            {**sl, "stop_price": "0.2", "trail_amount": "0.01"},
+            {**sl, "stop_price": "0.22", "stop_order_type": "take_profit_order"},
+            {**sl, "stop_price": "0.22", "state": "cancelled"},
+            {**sl, "stop_price": "0.22", "product_symbol": "HUSD"},
+            {**sl, "stop_price": "0.23", "side": "buy"},
+        ]
+        self.assertEqual(_find_stop(orders, "WLDUSD", 10, 0.2215), (0.2, True))
+        self.assertEqual(_find_stop(orders, "WLDUSD", -10, 0.2215), (0.23, False))  # short exits with a buy
+        self.assertEqual(_find_stop(orders, "ZECUSD", 10, 600), (None, False))
 
 
 if __name__ == "__main__":
