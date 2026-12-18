@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -136,8 +138,26 @@ def _to_order(raw: dict, contract_value: float = 0.0, leverage: float = 0.0) -> 
     )
 
 
-def _find_stop(orders: list[dict], symbol: str, size: float, mark_price: float) -> tuple[Optional[float], bool]:
-    """(trigger price, is trailing) of the waiting stop-loss that would fire first for a position."""
+def _bot_trailing_stop(state_dir: Path, symbol: str, size: float) -> Optional[float]:
+    """Trailing stop the bot tracks itself (never sent to Delta), from the state file it rewrites every 10 min."""
+    for path in state_dir.glob(f"{symbol}_*_state.json"):
+        try:
+            # A stale file means the bot is not running, so nothing is enforcing that stop.
+            if time.time() - path.stat().st_mtime > 1800:
+                continue
+            state = json.loads(path.read_text(encoding="utf-8"))
+            level = float(state.get("trailing_stop_level") or 0)
+            if level > 0 and float(state.get("current_position") or 0) * size > 0:
+                return level
+        except (OSError, ValueError, TypeError, AttributeError) as exc:  # e.g. read while the bot is writing
+            logger.warning("Could not read bot state for %s: %s", symbol, exc)
+    return None
+
+
+def _find_stop(
+    orders: list[dict], symbol: str, size: float, bot_stop: Optional[float] = None
+) -> tuple[Optional[float], bool]:
+    """(price, is trailing) of the stop-loss a position would reach first: Delta's orders or the bot's own."""
     exit_side = "buy" if size < 0 else "sell"
     stops = [
         (float(o["stop_price"]), bool(float(o.get("trail_amount") or 0)))
@@ -148,7 +168,10 @@ def _find_stop(orders: list[dict], symbol: str, size: float, mark_price: float) 
         and o.get("side") == exit_side
         and o.get("stop_price")
     ]
-    return min(stops, key=lambda s: abs(s[0] - mark_price), default=(None, False))
+    if bot_stop:
+        stops.append((bot_stop, True))
+    # A falling price meets a long's highest stop first; a rising one meets a short's lowest.
+    return (min if size < 0 else max)(stops, default=(None, False))
 
 
 async def fetch_delta_data() -> tuple[
@@ -226,9 +249,13 @@ async def fetch_delta_data() -> tuple[
         liq_price = float(pos.get("liquidation_price", 0) or 0)
         margin = float(pos.get("margin", 0) or 0)
         pnl_pct = (display_pnl / margin * 100.0) if margin > 0 else 0.0
-        stop_price, trailing = _find_stop(
-            list(raw_orders.values()), str(pos.get("product_symbol", "")), size, mark_price
+        symbol = str(pos.get("product_symbol", ""))
+        bot_stop = (
+            _bot_trailing_stop(Path(settings.delta_app_path) / "data" / "state", symbol, size)
+            if settings.delta_app_path
+            else None
         )
+        stop_price, trailing = _find_stop(list(raw_orders.values()), symbol, size, bot_stop)
 
         positions.append(
             PositionItem(

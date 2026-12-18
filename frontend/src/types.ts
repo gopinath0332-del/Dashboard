@@ -79,7 +79,7 @@ export interface PositionItem {
   leverage?: number | null;
   mark_price?: number | null;
   liquidation_price?: number | null;
-  stop_loss_price?: number | null; // trigger of the open stop-loss order; moves if trailing
+  stop_loss_price?: number | null; // stop reached first: Delta's order or the bot's trailing stop
   stop_loss_trailing?: boolean;
 }
 

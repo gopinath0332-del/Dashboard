@@ -1,7 +1,11 @@
 """Run from backend/: ./venv/bin/python -m unittest test_delta_orders"""
+import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
-from app.services.delta import _find_stop, _to_order
+from app.services.delta import _bot_trailing_stop, _find_stop, _to_order
 
 
 class ToOrder(unittest.TestCase):
@@ -28,7 +32,7 @@ class ToOrder(unittest.TestCase):
 
 
 class FindStop(unittest.TestCase):
-    def test_picks_nearest_waiting_stop_loss(self):
+    def test_picks_first_waiting_stop_loss(self):
         sl = {"product_symbol": "WLDUSD", "state": "pending", "stop_order_type": "stop_loss_order",
               "side": "sell", "stop_price": "0.19", "trail_amount": None}
         orders = [
@@ -39,9 +43,28 @@ class FindStop(unittest.TestCase):
             {**sl, "stop_price": "0.22", "product_symbol": "HUSD"},
             {**sl, "stop_price": "0.23", "side": "buy"},
         ]
-        self.assertEqual(_find_stop(orders, "WLDUSD", 10, 0.2215), (0.2, True))
-        self.assertEqual(_find_stop(orders, "WLDUSD", -10, 0.2215), (0.23, False))  # short exits with a buy
-        self.assertEqual(_find_stop(orders, "ZECUSD", 10, 600), (None, False))
+        self.assertEqual(_find_stop(orders, "WLDUSD", 10), (0.2, True))
+        self.assertEqual(_find_stop(orders, "WLDUSD", -10), (0.23, False))  # short exits with a buy
+        self.assertEqual(_find_stop(orders, "ZECUSD", 10), (None, False))
+
+    def test_bot_stop_competes_with_exchange_stop(self):
+        sl = {"product_symbol": "WLDUSD", "state": "pending", "stop_order_type": "stop_loss_order",
+              "side": "sell", "stop_price": "0.1946"}
+        self.assertEqual(_find_stop([sl], "WLDUSD", 10, 0.21), (0.21, True))
+        self.assertEqual(_find_stop([sl], "WLDUSD", 10, 0.19), (0.1946, False))  # Delta's fires first
+        self.assertEqual(_find_stop([{**sl, "side": "buy"}], "WLDUSD", -10, 0.18), (0.18, True))
+
+    def test_reads_bot_state_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "WLDUSD_donchian_channel_state.json"
+            path.write_text(json.dumps({"current_position": 1, "trailing_stop_level": 0.21}))
+            self.assertEqual(_bot_trailing_stop(Path(tmp), "WLDUSD", 10), 0.21)
+            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", -10))  # state is for the other side
+            self.assertIsNone(_bot_trailing_stop(Path(tmp), "HUSD", 10))
+            os.utime(path, (0, 0))
+            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))  # bot stopped updating
+            path.write_text('{"current_pos')  # caught mid-write
+            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))
 
 
 if __name__ == "__main__":

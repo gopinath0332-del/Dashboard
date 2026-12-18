@@ -13,7 +13,7 @@ interface Props {
 function StopLossInfo({ pos }: { pos: PositionItem }) {
   const distPct = stopDistancePct(pos);
   if (!pos.stop_loss_price || distPct === null) {
-    return <span className="font-medium text-amber-400">No stop-loss order</span>;
+    return <span className="font-medium text-amber-400">No stop-loss found</span>;
   }
   return (
     <div className="space-y-1">
