@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -148,6 +150,20 @@ def resolve_zerodha_credentials() -> tuple[Optional[str], Optional[str]]:
             api_key = file_key
 
     return api_key, access_token
+
+
+@lru_cache(maxsize=1)  # looked up (and warned about) once per start
+def resolve_delta_state_dir() -> Optional[Path]:
+    """The Delta bot's data/state folder; DELTA_APP_PATH may be the bot's folder or its config/ folder."""
+    if settings.delta_app_path:
+        app_path = Path(settings.delta_app_path)
+        for base in (app_path, app_path.parent):
+            if (base / "data" / "state").is_dir():
+                return base / "data" / "state"
+    logging.getLogger("dashboard.config").warning(
+        "Delta bot data/state folder not found from DELTA_APP_PATH, so its trailing stops are not shown"
+    )
+    return None
 
 
 def resolve_delta_credentials() -> tuple[Optional[str], Optional[str]]:

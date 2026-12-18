@@ -4,7 +4,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from app.config import resolve_delta_state_dir, settings
 from app.services.delta import _bot_trailing_stop, _find_stop, _to_order
 
 
@@ -65,6 +67,20 @@ class FindStop(unittest.TestCase):
             self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))  # bot stopped updating
             path.write_text('{"current_pos')  # caught mid-write
             self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))
+
+
+class StateDir(unittest.TestCase):
+    def test_found_from_bot_folder_or_its_config_folder(self):
+        self.addCleanup(resolve_delta_state_dir.cache_clear)
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = Path(tmp) / "delta-exchange-alog"
+            state = bot / "data" / "state"
+            state.mkdir(parents=True)
+            (bot / "config").mkdir()
+            for app_path, expected in [(bot / "config", state), (bot, state), (Path(tmp) / "x" / "y", None), ("", None)]:
+                resolve_delta_state_dir.cache_clear()
+                with mock.patch.object(settings, "delta_app_path", str(app_path)):
+                    self.assertEqual(resolve_delta_state_dir(), expected)
 
 
 if __name__ == "__main__":

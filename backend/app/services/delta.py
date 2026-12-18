@@ -11,7 +11,7 @@ from typing import Optional
 
 import httpx
 
-from app.config import resolve_delta_credentials, settings
+from app.config import resolve_delta_credentials, resolve_delta_state_dir, settings
 from app.models import (
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -250,11 +250,8 @@ async def fetch_delta_data() -> tuple[
         margin = float(pos.get("margin", 0) or 0)
         pnl_pct = (display_pnl / margin * 100.0) if margin > 0 else 0.0
         symbol = str(pos.get("product_symbol", ""))
-        bot_stop = (
-            _bot_trailing_stop(Path(settings.delta_app_path) / "data" / "state", symbol, size)
-            if settings.delta_app_path
-            else None
-        )
+        state_dir = resolve_delta_state_dir()
+        bot_stop = _bot_trailing_stop(state_dir, symbol, size) if state_dir else None
         stop_price, trailing = _find_stop(list(raw_orders.values()), symbol, size, bot_stop)
 
         positions.append(

@@ -59,7 +59,7 @@ The script builds the React frontend, creates the Python `.venv`, initializes `b
    ```ini
    MOCK_MODE=false
    ZERODHA_APP_PATH=/home/pi/zerodha-bot
-   DELTA_APP_PATH=/home/pi/delta-bot
+   DELTA_APP_PATH=/home/pi/delta-exchange-alog/config
    DELTA_BASE_URL=https://api.india.delta.exchange
    ```
 3. **Run FastAPI (or install as a 24/7 systemd service):**
