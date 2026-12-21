@@ -107,6 +107,7 @@ export interface OrderItem {
   filled_quantity: number;
   price: number;
   margin?: number | null;
+  charges?: number | null;
   status: string;
   is_rejected: boolean;
   status_message: string;

@@ -69,6 +69,7 @@ class OrderItem(BaseModel):
     filled_quantity: float
     price: float
     margin: Optional[float] = None  # margin the order blocks at its price
+    charges: Optional[float] = None  # brokerage + taxes/fees paid on the filled part
     status: str
     is_rejected: bool = False
     status_message: str = ""

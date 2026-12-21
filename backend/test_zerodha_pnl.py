@@ -32,6 +32,33 @@ class ZerodhaPnl(unittest.TestCase):
         self.assertEqual(pnl.total, 16113.25)
         self.assertEqual([p.symbol for p in positions], ["OPEN"])
 
+    def test_sold_holding_is_not_a_short_position(self):
+        kite = MagicMock()
+        sold = {  # sold 17 PRESTIGE from holdings today: Kite shows qty -17 priced from the sell price
+            "exchange": "NSE", "tradingsymbol": "PRESTIGE", "product": "CNC", "quantity": -17,
+            "average_price": 1667.10, "sell_price": 1667.10, "last_price": 1628.70, "close_price": 1650.0,
+            "realised": 0.0, "unrealised": 652.80, "pnl": 652.80, "m2m": 652.80,
+        }
+        kite.positions.return_value = {"net": [sold]}
+        kite.holdings.return_value = [{"tradingsymbol": "PRESTIGE", "average_price": 1500.0, "quantity": 0}]
+        kite.orders.return_value = [{
+            "order_id": "1", "status": "COMPLETE", "exchange": "NSE", "tradingsymbol": "PRESTIGE",
+            "transaction_type": "SELL", "product": "CNC", "order_type": "MARKET", "quantity": 17,
+            "filled_quantity": 17, "average_price": 1667.10,
+        }]
+        kite.margins.return_value = {}
+        kite.order_margins.return_value = []
+        kite.get_virtual_contract_note.return_value = [{"charges": {"total": 31.42}}]
+        with patch.object(zerodha, "KiteConnect", return_value=kite), \
+             patch.object(zerodha, "resolve_zerodha_credentials", return_value=("k", "t")), \
+             patch.object(zerodha, "_fetch_quotes", return_value=[]):
+            _, pnl, _, positions, _, orders, _ = zerodha._fetch_zerodha_sync()
+        self.assertEqual(positions, [])
+        self.assertEqual(pnl.unrealized, 0.0)
+        self.assertEqual(pnl.realized, round((1667.10 - 1500.0) * 17, 2))
+        self.assertEqual(pnl.day, round((1667.10 - 1650.0) * 17, 2))
+        self.assertEqual(orders[0].charges, 31.42)
+
     def test_day_pnl_is_m2m_not_pnl_since_entry(self):
         kite = MagicMock()
         carried = position("CARRIED", -2, 0.0, 13380.0)  # opened days ago: pnl is since entry

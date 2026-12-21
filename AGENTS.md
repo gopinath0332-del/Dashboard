@@ -101,3 +101,7 @@ Before calling a change done: run `npm test` and `npm run typecheck` for fronten
 - FastAPI only serves the SPA if `frontend/dist` exists; in dev use the Vite server on :5173.
 - Zerodha access tokens expire daily (~06:00 IST); `Token Expired` in the UI is normal outside the bot's login window.
 - Delta India and Delta Global have different base URLs (`DELTA_BASE_URL`); signatures include method + path + query + body.
+
+## Shared backtest data (mandatory)
+
+Market data for backtests is shared by all projects in `../backtest-data/`, next to this repo. Read `../backtest-data/README.md` before downloading or looking for price history. Save new downloads there with meaningful folder names and add a README row. Keep results, state and keys in this project, and never point a live bot at that folder.

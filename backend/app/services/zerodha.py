@@ -28,6 +28,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 # position / order is kept until its qty or price changes (the key), or it disappears.
 _position_margin_cache: dict[tuple, float] = {}
 _order_margin_cache: dict[tuple, float] = {}
+_charges_cache: dict[str, float] = {}  # order_id -> charges; a filled order's charges never change
 MCX_COMMODITIES = ("CRUDEOILM", "GOLDPETAL")
 _mcx_cache: tuple[Optional[date], list[dict]] = (None, [])
 
@@ -154,6 +155,37 @@ def _cached_margins(kite: KiteConnect, cache: dict[tuple, float], keys: list[tup
     return [cache.get(k, 0.0) for k in keys]
 
 
+def _is_sold_holding(pos: dict) -> bool:
+    """CNC can't go short, so a negative CNC quantity is a sale from holdings, not an open position."""
+    return str(pos.get("product", "")).upper() == "CNC" and float(pos.get("quantity", 0) or 0) < 0
+
+
+def _order_charges(kite: KiteConnect, orders: list[dict]) -> dict[str, float]:
+    """Brokerage + taxes Kite's contract note would show for each filled order, by order_id."""
+    todo = [
+        o for o in orders
+        if str(o.get("status", "")).upper() == "COMPLETE" and float(o.get("filled_quantity", 0) or 0) > 0
+        and str(o.get("order_id", "")) not in _charges_cache
+    ]
+    if todo:
+        params = [
+            {"order_id": str(o.get("order_id", "")), "exchange": o.get("exchange"), "tradingsymbol": o.get("tradingsymbol"),
+             "transaction_type": o.get("transaction_type"), "variety": o.get("variety", "regular"),
+             "product": o.get("product"), "order_type": o.get("order_type"),
+             "quantity": int(float(o.get("filled_quantity", 0) or 0)), "average_price": _order_price(o)}
+            for o in todo
+        ]
+        try:
+            results = kite.get_virtual_contract_note(params) or []  # read-only charges calculator
+            for o, item in zip(todo, results):  # Kite answers in request order
+                _charges_cache[str(o.get("order_id", ""))] = float((item.get("charges") or {}).get("total", 0) or 0)
+        except Exception as exc:
+            logger.debug("Could not fetch order charges: %s", exc)
+    for k in set(_charges_cache) - {str(o.get("order_id", "")) for o in orders}:
+        del _charges_cache[k]
+    return _charges_cache
+
+
 def _fetch_zerodha_sync() -> tuple[
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -238,7 +270,7 @@ def _fetch_zerodha_sync() -> tuple[
 
     net_positions = raw_positions.get("net", []) if isinstance(raw_positions, dict) else []
 
-    open_for_margin = [p for p in net_positions if float(p.get("quantity", 0) or 0) != 0]
+    open_for_margin = [p for p in net_positions if float(p.get("quantity", 0) or 0) != 0 and not _is_sold_holding(p)]
     position_margins = _cached_margins(kite, _position_margin_cache, [
         (p.get("exchange"), p.get("tradingsymbol"), p.get("product"), p.get("quantity"), p.get("average_price"))
         for p in open_for_margin
@@ -258,8 +290,18 @@ def _fetch_zerodha_sync() -> tuple[
     total_unrealized = 0.0
     total_day = 0.0
 
+    holding_cost = {str(h.get("tradingsymbol", "")): float(h.get("average_price", 0) or 0) for h in raw_holdings or []}
+
     for idx, pos in enumerate(net_positions):
         qty = float(pos.get("quantity", 0) or 0)
+        if _is_sold_holding(pos):
+            # Kite prices it as a short from the sell price; the real PnL is against the holding's cost.
+            sell = float(pos.get("sell_price") or pos.get("average_price") or 0)
+            cost = holding_cost.get(str(pos.get("tradingsymbol", "")), 0.0)
+            prev_close = float(pos.get("close_price", 0) or 0)
+            total_realized += (sell - cost) * abs(qty) if cost > 0 else 0.0
+            total_day += (sell - prev_close) * abs(qty) if prev_close > 0 else 0.0
+            continue
         # m2m is measured from the previous close, so a carried position counts only today's move.
         total_day += float(pos.get("m2m", 0) or 0)
         realized = float(pos.get("realised", 0) or 0)
@@ -323,6 +365,7 @@ def _fetch_zerodha_sync() -> tuple[
          _order_price(o))
         for o in raw_orders
     ])
+    charges = _order_charges(kite, raw_orders)
     orders: list[OrderItem] = []
     for ord_raw, ord_margin in zip(raw_orders, order_margins):
         status_str = str(ord_raw.get("status", "")).upper()
@@ -341,6 +384,7 @@ def _fetch_zerodha_sync() -> tuple[
                 filled_quantity=float(ord_raw.get("filled_quantity", 0) or 0),
                 price=float(ord_raw.get("average_price") or ord_raw.get("price") or 0),
                 margin=round(ord_margin, 2) if ord_margin > 0 else None,
+                charges=round(charges[oid], 2) if (oid := str(ord_raw.get("order_id", ""))) in charges else None,
                 status=status_str,
                 is_rejected=status_str == "REJECTED",
                 status_message=str(ord_raw.get("status_message") or ""),

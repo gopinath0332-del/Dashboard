@@ -130,6 +130,7 @@ def _to_order(raw: dict, contract_value: float = 0.0, leverage: float = 0.0) -> 
         filled_quantity=filled,
         price=price,
         margin=margin,
+        charges=float(raw["paid_commission"]) if filled > 0 and raw.get("paid_commission") is not None else None,
         status=status,
         # A cancelled order (e.g. an unused stop-loss) is not a rejection and must not raise the alert.
         is_rejected=state == "rejected",
