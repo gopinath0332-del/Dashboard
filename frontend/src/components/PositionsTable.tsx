@@ -23,6 +23,14 @@ function StopLossInfo({ pos }: { pos: PositionItem }) {
           <strong className="text-slate-200">
             {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
           </strong>
+          {pos.stop_loss_pnl != null && (
+            <span title="PnL if the stop fills at its price, before fees and slippage">
+              {" · at stop "}
+              <strong className={pnlColorClass(pos.stop_loss_pnl)}>
+                {formatCurrency(pos.stop_loss_pnl, pos.currency, true)}
+              </strong>
+            </span>
+          )}
         </span>
         <span className={`font-semibold ${distPct > 0 ? "text-slate-200" : "text-rose-400"}`}>
           {distPct > 0 ? `${distPct.toFixed(1)}% away` : "Stop crossed"}

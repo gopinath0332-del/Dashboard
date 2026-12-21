@@ -117,6 +117,7 @@ def build_mock_dashboard() -> DashboardResponse:
             liquidation_price=87120.0,
             stop_loss_price=95300.0,
             stop_loss_trailing=True,
+            stop_loss_pnl=-275.0,  # (95300 - 96400) x 0.25
         ),
         PositionItem(
             id="mock-delta-eth",

@@ -206,7 +206,10 @@ async def fetch_delta_data() -> tuple[
             history = await _order_history(client, api_key, api_secret)
             # History wins if an order shows up in both calls (it filled between them).
             raw_orders = {o.get("id"): o for o in [*(ord_res.get("result") or []), *history]}
-            specs = await _product_specs(client, api_key, api_secret, list(raw_orders.values()))
+            # Positions carry product_id/product_symbol too: their contract_value prices the PnL at the stop.
+            specs = await _product_specs(
+                client, api_key, api_secret, [*raw_orders.values(), *(pos_res.get("result") or [])]
+            )
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         status = "Auth Error" if code in (401, 403) else "Unreachable"
@@ -254,6 +257,9 @@ async def fetch_delta_data() -> tuple[
         state_dir = resolve_delta_state_dir()
         bot_stop = _bot_trailing_stop(state_dir, symbol, size) if state_dir else None
         stop_price, trailing = _find_stop(list(raw_orders.values()), symbol, size, bot_stop)
+        contract_value = specs.get(pos.get("product_id"), (0.0, 0.0))[0]
+        # shortcut: linear contracts only (Delta India / USDT-settled); inverse contracts would need 1/price.
+        stop_pnl = round((stop_price - entry_price) * size * contract_value, 2) if stop_price and contract_value else None
 
         positions.append(
             PositionItem(
@@ -277,6 +283,7 @@ async def fetch_delta_data() -> tuple[
                 liquidation_price=round(liq_price, 6) if liq_price else None,
                 stop_loss_price=stop_price,
                 stop_loss_trailing=trailing,
+                stop_loss_pnl=stop_pnl,
             )
         )
 
