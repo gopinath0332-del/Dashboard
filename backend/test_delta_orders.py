@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from app.config import resolve_delta_state_dir, settings
-from app.services.delta import _bot_trailing_stop, _find_stop, _to_order
+from app.services.delta import _bot_trailing_stop, _find_stop, _opened_on, _to_order
 
 
 class ToOrder(unittest.TestCase):
@@ -81,6 +81,25 @@ class StateDir(unittest.TestCase):
                 resolve_delta_state_dir.cache_clear()
                 with mock.patch.object(settings, "delta_app_path", str(app_path)):
                     self.assertEqual(resolve_delta_state_dir(), expected)
+
+
+class OpenedOn(unittest.TestCase):
+    @staticmethod
+    def fill(day, side, size, unfilled=0):
+        return {"side": side, "size": size, "unfilled_size": unfilled, "updated_at": f"2026-12-{day:02}T10:00:00Z"}
+
+    def test_walks_back_to_the_entry(self):
+        f = self.fill
+        self.assertEqual(_opened_on([f(5, "sell", 10)], -10), ("2026-12-05", False))
+        # added to, then partly closed
+        self.assertEqual(_opened_on([f(9, "sell", 5), f(7, "buy", 5), f(5, "buy", 10)], 10), ("2026-12-05", False))
+        # closed and reopened: only the latest trade counts
+        self.assertEqual(_opened_on([f(1, "buy", 10), f(3, "sell", 10), f(8, "buy", 10)], 10), ("2026-12-08", False))
+        # long flipped to short in one order
+        self.assertEqual(_opened_on([f(1, "buy", 10), f(6, "sell", 20)], -10), ("2026-12-06", False))
+        # unfilled stops are ignored; history that ends early gives a minimum
+        self.assertEqual(_opened_on([f(9, "sell", 10, 10), f(7, "buy", 4)], 10), ("2026-12-07", True))
+        self.assertEqual(_opened_on([], 10), (None, False))
 
 
 if __name__ == "__main__":

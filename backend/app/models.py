@@ -46,6 +46,8 @@ class PositionItem(BaseModel):
     pnl_pct: float
     currency: Literal["INR", "USD"]
     product: str = ""
+    holding_days: Optional[int] = None  # IST calendar days since entry, 0 = opened today
+    holding_days_at_least: bool = False  # the real entry is older than the records we have
     # Options metadata
     strike: Optional[float] = None
     expiry: Optional[str] = None

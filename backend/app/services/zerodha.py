@@ -160,6 +160,22 @@ def _is_sold_holding(pos: dict) -> bool:
     return str(pos.get("product", "")).upper() == "CNC" and float(pos.get("quantity", 0) or 0) < 0
 
 
+def _days_since_entry_today(pos: dict, orders: list[dict]) -> Optional[int]:
+    """Days since entry for a position opened in the session Kite is showing; None if it was carried in.
+
+    The date comes from the order, not the clock: after midnight and on weekends Kite still shows the last session.
+    """
+    if float(pos.get("overnight_quantity", 0) or 0) * float(pos.get("quantity", 0) or 0) > 0:
+        # shortcut: a carried position closed and re-entered on the same side the same day keeps its old date.
+        return None
+    dates = [
+        str(o.get("order_timestamp"))[:10] for o in orders
+        if o.get("tradingsymbol") == pos.get("tradingsymbol")
+        and float(o.get("filled_quantity", 0) or 0) > 0 and o.get("order_timestamp")
+    ]
+    return (datetime.now(IST).date() - date.fromisoformat(min(dates))).days if dates else None
+
+
 def _order_charges(kite: KiteConnect, orders: list[dict]) -> dict[str, float]:
     """Brokerage + taxes Kite's contract note would show for each filled order, by order_id."""
     todo = [
@@ -349,6 +365,7 @@ def _fetch_zerodha_sync() -> tuple[
                 pnl_pct=round(pnl_pct, 2),
                 currency="INR",
                 product=str(pos.get("product", "")),
+                holding_days=_days_since_entry_today(pos, raw_orders or []),
                 strike=strike,
                 option_type=opt_type,  # type: ignore[arg-type]
             )

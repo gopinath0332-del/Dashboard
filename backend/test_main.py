@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import main
+from app.models import PositionItem
 from app.services.pnl_history import PnlHistoryStore
 
 
@@ -135,6 +136,26 @@ class LiveDashboardCache(unittest.TestCase):
             results = asyncio.run(run())
         self.assertEqual(calls, 1)
         self.assertTrue(results[0] is results[1] is results[2])
+
+
+class HoldingDays(unittest.TestCase):
+    def test_entry_date_is_remembered(self):
+        def held(days=None):
+            pos = PositionItem(
+                id="1", exchange="Zerodha", segment="MCX", bot_name="", symbol="GOLD", side="LONG", quantity=1,
+                entry_price=1, ltp=1, realized_pnl=0, unrealized_pnl=0, total_pnl=0, pnl_pct=0, currency="INR",
+                holding_days=days,
+            )
+            store.fill_holding_days([pos])
+            return pos.holding_days, pos.holding_days_at_least
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = PnlHistoryStore(str(Path(tmp, "t.db")))
+            self.assertEqual(held(), (1, True))  # carried in before the dashboard saw it
+            self.assertEqual(held(3), (3, False))  # a dated entry replaces it
+            store.fill_holding_days([])  # expired token: nothing is lost
+            self.assertEqual(held(), (3, False))
+            self.assertEqual(held(0), (0, False))  # re-entered today
 
 
 if __name__ == "__main__":

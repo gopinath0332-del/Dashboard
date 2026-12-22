@@ -42,6 +42,7 @@ def build_mock_dashboard() -> DashboardResponse:
             pnl_pct=1.44,
             currency="INR",
             product="NRML",
+            holding_days=12,
         ),
         PositionItem(
             id="mock-mcx-crude",
@@ -59,6 +60,7 @@ def build_mock_dashboard() -> DashboardResponse:
             pnl_pct=-0.31,
             currency="INR",
             product="MIS",
+            holding_days=0,
         ),
         PositionItem(
             id="mock-opt-nifty",
@@ -96,6 +98,8 @@ def build_mock_dashboard() -> DashboardResponse:
             pnl_pct=0.97,
             currency="INR",
             product="CNC",
+            holding_days=3,
+            holding_days_at_least=True,
         ),
         PositionItem(
             id="mock-delta-btc",
@@ -113,6 +117,7 @@ def build_mock_dashboard() -> DashboardResponse:
             pnl_pct=9.12,
             currency="USD",
             leverage=10.0,
+            holding_days=1,
             mark_price=97275.0,
             liquidation_price=87120.0,
             stop_loss_price=95300.0,

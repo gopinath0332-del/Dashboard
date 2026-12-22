@@ -1,5 +1,6 @@
 """Run from backend/: ./venv/bin/python -m unittest test_zerodha_pnl"""
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from app.services import zerodha
@@ -103,6 +104,17 @@ class ZerodhaPnl(unittest.TestCase):
         self.assertEqual(kite.order_margins.call_count, 1)
         self.assertEqual(zerodha._cached_margins(kite, cache, [("A", 4)], leg), [45330.0])  # qty changed
         self.assertEqual(list(cache), [("A", 4)])  # stale key dropped
+
+
+class EntryDate(unittest.TestCase):
+    def test_only_a_position_opened_this_session_gets_a_date(self):
+        friday = datetime.now(zerodha.IST) - timedelta(days=2)  # Kite still shows it on Sunday
+        orders = [{"tradingsymbol": "GOLD", "filled_quantity": 1, "order_timestamp": friday}]
+        days = lambda qty, overnight: zerodha._days_since_entry_today(
+            {"tradingsymbol": "GOLD", "quantity": qty, "overnight_quantity": overnight}, orders)
+        self.assertEqual(days(1, 0), 2)
+        self.assertEqual(days(-1, 1), 2)  # reversed today
+        self.assertIsNone(days(1, 1))  # carried
 
 
 if __name__ == "__main__":

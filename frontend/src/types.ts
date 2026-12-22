@@ -73,6 +73,8 @@ export interface PositionItem {
   pnl_pct: number;
   currency: "INR" | "USD";
   product: string;
+  holding_days?: number | null; // IST calendar days since entry, 0 = opened today
+  holding_days_at_least?: boolean; // the real entry is older than the records we have
   strike?: number | null;
   expiry?: string | null;
   option_type?: "CE" | "PE" | null;

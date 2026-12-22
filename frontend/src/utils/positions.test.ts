@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PositionItem } from "../types";
-import { pickTopMovers, stopDistancePct } from "./positions.ts";
+import { holdingLabel, pickTopMovers, stopDistancePct } from "./positions.ts";
 
 const pos = (symbol: string, total_pnl: number, pnl_pct: number) =>
   ({ symbol, total_pnl, pnl_pct }) as PositionItem;
@@ -36,4 +36,14 @@ test("stop distance is measured against the position's side", () => {
   assert.equal(at("SHORT", 105), 5);
   assert.equal(at("LONG", 102), -2); // already crossed
   assert.equal(at("LONG", null), null);
+});
+
+test("holding label", () => {
+  const held = (holding_days: number | null, holding_days_at_least = false) =>
+    holdingLabel({ holding_days, holding_days_at_least } as PositionItem);
+  assert.equal(held(0), "Today");
+  assert.equal(held(1), "1 day");
+  assert.equal(held(12), "12 days");
+  assert.equal(held(1, true), "1+ days");
+  assert.equal(held(null), null);
 });

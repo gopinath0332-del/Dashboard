@@ -5,7 +5,7 @@ import hmac
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +26,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 _history_cache: tuple[float, list[dict]] = (float("-inf"), [])
 # product_id -> (fetched_at, contract_value, leverage); both change rarely, so refresh every 10 min.
 _spec_cache: dict[object, tuple[float, float, float]] = {}
+# (product_id, size, entry_price) -> (fetched_at, entry date or None, at_least); a known entry date never changes.
+_opened_cache: dict[tuple, tuple[float, Optional[str], bool]] = {}
 
 
 def _sign_request(api_secret: str, method: str, path: str, query: str = "", body: str = "") -> tuple[str, str]:
@@ -139,6 +141,55 @@ def _to_order(raw: dict, contract_value: float = 0.0, leverage: float = 0.0) -> 
     )
 
 
+def _opened_on(orders: list[dict], size: float) -> tuple[Optional[str], bool]:
+    """(IST entry date, at_least) of an open position: undo its fills, newest first, until it was flat or reversed."""
+    fills = []
+    for o in orders:
+        filled = float(o.get("size", 0) or 0) - float(o.get("unfilled_size", 0) or 0)
+        if filled > 0:
+            # updated_at, because a stop order can fill long after it was created.
+            when = _ist_time(o.get("updated_at") or o.get("created_at"))
+            fills.append((when, filled if o.get("side") == "buy" else -filled))
+    fills.sort(key=lambda f: f[0], reverse=True)
+    remaining = size
+    for when, signed in fills:
+        remaining -= signed
+        if remaining * size <= 0:
+            return when[:10], False
+    return (fills[-1][0][:10], True) if fills else (None, False)
+
+
+async def _opened_dates(
+    client: httpx.AsyncClient, api_key: str, api_secret: str, positions: list[dict], recent: list[dict]
+) -> dict[object, tuple[Optional[str], bool]]:
+    """_opened_on per product_id, looked up once per position; an unknown date is retried every 10 min."""
+    out: dict[object, tuple[Optional[str], bool]] = {}
+    keys = set()
+    for pos in positions:
+        size, pid = float(pos.get("size", 0) or 0), pos.get("product_id")
+        if size == 0 or pid is None:
+            continue
+        key = (pid, size, pos.get("entry_price"))
+        keys.add(key)
+        fetched_at, opened, at_least = _opened_cache.get(key, (float("-inf"), None, False))
+        if opened is None and time.monotonic() - fetched_at >= 600:
+            try:
+                # shortcut: last 50 orders per coin; page further back if long-held positions show "+".
+                res = await _delta_get(
+                    client, api_key, api_secret, "/v2/orders/history", f"?product_ids={pid}&page_size=50"
+                )
+                # An order still partly open is only in the active list.
+                rows = [o for o in recent if o.get("product_id") == pid] + (res.get("result") or [])
+                opened, at_least = _opened_on(list({o.get("id"): o for o in rows}.values()), size)
+            except Exception as exc:
+                logger.warning("Could not find the entry date of Delta product %s: %s", pid, exc)
+            _opened_cache[key] = (time.monotonic(), opened, at_least)
+        out[pid] = (opened, at_least)
+    for key in set(_opened_cache) - keys:
+        del _opened_cache[key]
+    return out
+
+
 def _bot_trailing_stop(state_dir: Path, symbol: str, size: float) -> Optional[float]:
     """Trailing stop the bot tracks itself (never sent to Delta), from the state file it rewrites every 10 min."""
     for path in state_dir.glob(f"{symbol}_*_state.json"):
@@ -210,6 +261,9 @@ async def fetch_delta_data() -> tuple[
             specs = await _product_specs(
                 client, api_key, api_secret, [*raw_orders.values(), *(pos_res.get("result") or [])]
             )
+            opened_dates = await _opened_dates(
+                client, api_key, api_secret, pos_res.get("result") or [], list(raw_orders.values())
+            )
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         status = "Auth Error" if code in (401, 403) else "Unreachable"
@@ -234,6 +288,7 @@ async def fetch_delta_data() -> tuple[
     positions: list[PositionItem] = []
     total_realized = 0.0
     total_unrealized = 0.0
+    today = datetime.now(IST).date()
 
     for idx, pos in enumerate(pos_res.get("result", []) or []):
         size = float(pos.get("size", 0) or 0)
@@ -260,6 +315,7 @@ async def fetch_delta_data() -> tuple[
         contract_value = specs.get(pos.get("product_id"), (0.0, 0.0))[0]
         # shortcut: linear contracts only (Delta India / USDT-settled); inverse contracts would need 1/price.
         stop_pnl = round((stop_price - entry_price) * size * contract_value, 2) if stop_price and contract_value else None
+        opened, at_least = opened_dates.get(pos.get("product_id"), (None, False))
 
         positions.append(
             PositionItem(
@@ -278,6 +334,8 @@ async def fetch_delta_data() -> tuple[
                 total_pnl=round(display_pnl, 2),
                 pnl_pct=round(pnl_pct, 2),
                 currency="USD",
+                holding_days=(today - date.fromisoformat(opened)).days if opened else None,
+                holding_days_at_least=at_least,
                 leverage=float(pos.get("leverage", 0) or 0) or None,
                 mark_price=round(mark_price, 6) if mark_price else None,
                 liquidation_price=round(liq_price, 6) if liq_price else None,

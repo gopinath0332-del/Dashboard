@@ -174,6 +174,7 @@ async def _build_live_dashboard() -> DashboardResponse:
     if d_margin:
         margins.append(d_margin)
 
+    history_store.fill_holding_days(z_pos)
     all_positions = [*z_pos, *d_pos]
     # Both exchanges send IST "YYYY-MM-DD HH:MM:SS"; keep only today's orders so old Delta history doesn't fill the feed.
     today_ist = datetime.now(IST).strftime("%Y-%m-%d")

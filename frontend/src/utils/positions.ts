@@ -27,3 +27,11 @@ export function stopDistancePct(pos: PositionItem): number | null {
   const gap = pos.side === "LONG" ? pos.ltp - pos.stop_loss_price : pos.stop_loss_price - pos.ltp;
   return (gap / pos.ltp) * 100;
 }
+
+/** "Today", "1 day", "12 days"; a "+" means at least that long. Null when the entry date is unknown. */
+export function holdingLabel(pos: PositionItem): string | null {
+  if (pos.holding_days == null) return null;
+  if (pos.holding_days === 0) return "Today";
+  const plus = pos.holding_days_at_least ? "+" : "";
+  return `${pos.holding_days}${plus} ${pos.holding_days === 1 && !plus ? "day" : "days"}`;
+}

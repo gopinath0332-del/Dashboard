@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
-import { pickTopMovers, stopDistancePct } from "../utils/positions";
+import { holdingLabel, pickTopMovers, stopDistancePct } from "../utils/positions";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
@@ -46,6 +46,22 @@ function StopLossInfo({ pos }: { pos: PositionItem }) {
         />
       </div>
     </div>
+  );
+}
+
+function HoldingDays({ pos }: { pos: PositionItem }) {
+  const label = holdingLabel(pos);
+  if (!label) return <>--</>;
+  return (
+    <span
+      title={
+        pos.holding_days_at_least
+          ? "Held at least this long: the entry is older than the dashboard's records"
+          : "Calendar days since entry (IST)"
+      }
+    >
+      {label}
+    </span>
   );
 }
 
@@ -109,12 +125,9 @@ function PositionCard({ pos }: { pos: PositionItem }) {
           </div>
         </div>
         <div className="text-right">
-          <div className="text-slate-500">Entry → LTP</div>
-          <div className="font-medium text-slate-200">
-            {formatCurrency(pos.entry_price, pos.currency, false, true)} →{" "}
-            <span className="text-white">
-              {formatCurrency(pos.ltp, pos.currency, false, true)}
-            </span>
+          <div className="text-slate-500">Held</div>
+          <div className="font-semibold text-slate-200">
+            <HoldingDays pos={pos} />
           </div>
         </div>
       </div>
@@ -170,6 +183,7 @@ function ExchangeSection({
           tooltipRows: [
             { label: "Segment", value: `${pos.segment}${pos.product ? ` · ${pos.product}` : ""}` },
             { label: "Side / Qty", value: `${pos.side} · ${pos.quantity}` },
+            { label: "Held", value: holdingLabel(pos) ?? "--" },
             { label: "Weight", value: `${weightPct}%` },
             { label: "Entry", value: formatCurrency(pos.entry_price, pos.currency, false, true) },
             { label: "LTP", value: formatCurrency(pos.ltp, pos.currency, false, true) },
@@ -229,7 +243,9 @@ function ExchangeSection({
                   <tr key={pos.id} className="hover:bg-slate-800/30">
                     <td className="py-2.5 pr-2">
                       <div className="font-semibold text-white">{pos.symbol}</div>
-                      <div className="text-xs text-slate-500">{pos.segment}</div>
+                      <div className="text-xs text-slate-500">
+                        {pos.segment} · <HoldingDays pos={pos} />
+                      </div>
                     </td>
                     <td className="py-2.5 pr-2">
                       <span

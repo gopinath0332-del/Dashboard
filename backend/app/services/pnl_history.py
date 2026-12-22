@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.config import settings
-from app.models import DailyPnlItem, PnlPoint
+from app.models import DailyPnlItem, PnlPoint, PositionItem
 
 logger = logging.getLogger("dashboard.pnl_history")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -43,6 +43,15 @@ class PnlHistoryStore:
             )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_pnl_trade_date ON pnl_snapshots (trade_date);"
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS position_open_dates (
+                    position TEXT PRIMARY KEY,
+                    opened_on TEXT NOT NULL,
+                    at_least INTEGER NOT NULL
+                );
+                """
             )
             # Databases created before delta_equity existed need the column added.
             cols = {r[1] for r in conn.execute("PRAGMA table_info(pnl_snapshots);")}
@@ -111,6 +120,26 @@ class PnlHistoryStore:
                     None if delta_equity is None else round(delta_equity, 4),
                 ),
             )
+
+    def fill_holding_days(self, positions: list[PositionItem]) -> None:
+        """Kite dates only today's entries, so remember them and fill holding_days in on later days.
+
+        Rows are never deleted: a new entry overwrites the old one, and an expired token (no positions) loses nothing.
+        """
+        today = datetime.now(IST).date()
+        with self._connect() as conn:
+            saved = {r[0]: (r[1], bool(r[2])) for r in conn.execute("SELECT * FROM position_open_dates;")}
+            for pos in positions:
+                key = f"{pos.symbol}|{pos.product}|{pos.side}"
+                if pos.holding_days is not None:
+                    row = ((today - timedelta(days=pos.holding_days)).isoformat(), False)
+                else:
+                    # Carried in before we ever saw it: it is at least from yesterday.
+                    row = saved.get(key) or ((today - timedelta(days=1)).isoformat(), True)
+                    pos.holding_days = (today - date.fromisoformat(row[0])).days
+                    pos.holding_days_at_least = row[1]
+                if saved.get(key) != row:
+                    conn.execute("INSERT OR REPLACE INTO position_open_dates VALUES (?, ?, ?);", (key, *row))
 
     def get_today_history(self) -> list[PnlPoint]:
         today = datetime.now(IST).strftime("%Y-%m-%d")
