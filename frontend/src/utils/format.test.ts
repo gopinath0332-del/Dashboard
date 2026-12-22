@@ -1,7 +1,7 @@
 // Run with: npm test  (Node's built-in test runner; no extra deps)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatCompactCurrency, formatCurrency } from "./format.ts";
+import { formatCompactCurrency, formatCurrency, formatMoney, formatPct } from "./format.ts";
 
 test("INR uses Indian lakh/crore grouping", () => {
   assert.equal(formatCurrency(999, "INR"), "₹999.00");
@@ -32,4 +32,18 @@ test("compact INR uses k / L / Cr", () => {
 test("compact USD uses k / M, never L", () => {
   assert.equal(formatCompactCurrency(250000, "USD"), "+$250.0k");
   assert.equal(formatCompactCurrency(-2500000, "USD"), "-$2.5M");
+});
+
+test("money drops decimals that do not matter", () => {
+  assert.equal(formatMoney(9650, "INR", true), "+₹9,650");
+  assert.equal(formatMoney(-12345678.4, "INR"), "-₹1,23,45,678");
+  assert.equal(formatMoney(60.5, "USD", true), "+$60.50");
+  assert.equal(formatMoney(999.996, "INR"), "₹1,000");
+  assert.equal(formatMoney(-0.004, "USD", true), "$0");
+});
+
+test("percent sign follows the rounded value", () => {
+  assert.equal(formatPct(1.44), "+1.4%");
+  assert.equal(formatPct(-3.65), "-3.6%");
+  assert.equal(formatPct(-0.01), "0.0%");
 });

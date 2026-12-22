@@ -1,452 +1,230 @@
 import { useMemo, useState } from "react";
-import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
-import type { OrderItem, PositionItem } from "../types";
-import { formatCurrency, pnlColorClass } from "../utils/format";
-import { holdingLabel, pickTopMovers, stopDistancePct } from "../utils/positions";
+import type { PositionItem } from "../types";
+import { STOP_NEAR_PCT, stopNeedsAttention } from "../utils/alerts";
+import { formatCurrency, formatMoney, formatPct, pnlColorClass } from "../utils/format";
+import { holdingLabel, investedAmount, openPnlPct, stopDistancePct } from "../utils/positions";
+import { readableSymbol } from "../utils/symbol";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
+import { Card, DataTable, Pnl, Segmented, type Column } from "./ui";
 
-interface Props {
-  positions: PositionItem[];
-  orders?: OrderItem[];
-}
+type ViewMode = "TILES" | "HEATMAP" | "TABLE";
 
-function StopLossInfo({ pos }: { pos: PositionItem }) {
-  const distPct = stopDistancePct(pos);
-  if (!pos.stop_loss_price || distPct === null) {
-    return <span className="font-medium text-amber-400">No stop-loss found</span>;
-  }
+const VIEWS = [
+  ["TILES", "Tiles"],
+  ["HEATMAP", "Heatmap"],
+  ["TABLE", "Table"],
+] as const;
+
+const sideLabel = (pos: PositionItem) => (pos.side === "LONG" ? "Long" : "Short");
+const price = (value: number, pos: PositionItem) => formatCurrency(value, pos.currency, false, true);
+
+function PositionName({ pos }: { pos: PositionItem }) {
+  const { name, expiry } = readableSymbol(pos.symbol, pos.exchange);
+  const extra = pos.leverage ? `${pos.leverage}x` : expiry;
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
-        <span>
-          {pos.stop_loss_trailing ? "Trailing SL" : "SL"}:{" "}
-          <strong className="text-slate-200">
-            {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
-          </strong>
-          {pos.stop_loss_pnl != null && (
-            <span title="PnL if the stop fills at its price, before fees and slippage">
-              {" · at stop "}
-              <strong className={pnlColorClass(pos.stop_loss_pnl)}>
-                {formatCurrency(pos.stop_loss_pnl, pos.currency, true)}
-              </strong>
-            </span>
-          )}
-        </span>
-        <span className={`font-semibold ${distPct > 0 ? "text-slate-200" : "text-rose-400"}`}>
-          {distPct > 0 ? `${distPct.toFixed(1)}% away` : "Stop crossed"}
-        </span>
-      </div>
-      {/* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */}
-      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
-        <div
-          className={`h-full rounded-full ${
-            distPct < 2 ? "bg-rose-500" : distPct < 5 ? "bg-amber-400" : "bg-emerald-500"
-          }`}
-          style={{ width: `${Math.min(100, Math.max(0, distPct * 5))}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function HoldingDays({ pos }: { pos: PositionItem }) {
-  const label = holdingLabel(pos);
-  if (!label) return <>--</>;
-  return (
-    <span
-      title={
-        pos.holding_days_at_least
-          ? "Held at least this long: the entry is older than the dashboard's records"
-          : "Calendar days since entry (IST)"
-      }
-    >
-      {label}
+    <span title={[pos.symbol, pos.segment, pos.product].filter(Boolean).join(", ")}>
+      <b>{name}</b> {extra}
     </span>
   );
 }
 
-function PositionCard({ pos }: { pos: PositionItem }) {
-  const isProfit = pos.total_pnl >= 0;
-  const invested =
-    pos.notional_value && pos.notional_value > 0
-      ? pos.notional_value
-      : Math.abs(pos.quantity) * pos.entry_price;
+const HELD_AT_LEAST = "Held at least this long: the entry is older than the dashboard's records";
 
+function StopLoss({ pos }: { pos: PositionItem }) {
+  const distance = stopDistancePct(pos);
+  const pill = "rounded-full bg-alert px-2.5 py-0.5 font-bold text-alert-ink";
+  if (!pos.stop_loss_price || distance === null) {
+    return (
+      <div className="mt-3 text-[15px]">
+        <span className={`inline-block ${pill}`}>No stop-loss found</span>
+      </div>
+    );
+  }
+  const near = distance < STOP_NEAR_PCT;
   return (
-    <div
-      className="rounded-md border border-slate-800 bg-slate-950/70 p-3.5 transition hover:border-slate-700"
-    >
-      {/* Top row: Symbol + Side */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-bold text-white">{pos.symbol}</div>
-          <div className="text-xs text-slate-400">
-            {pos.segment}
-            {pos.leverage ? ` · ${pos.leverage}x` : ""}
-            {pos.product ? ` · ${pos.product}` : ""}
-          </div>
-        </div>
-        <span
-          className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${
-            pos.side === "LONG"
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "bg-rose-500/15 text-rose-300"
-          }`}
-        >
-          {pos.side}
+    <div className="mt-3 text-[15px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span>
+          {pos.stop_loss_trailing ? "Trailing SL" : "SL"} <b>{price(pos.stop_loss_price, pos)}</b>
         </span>
+        <span className={near ? pill : "font-bold"}>{distance > 0 ? `${distance.toFixed(1)}% away` : "Stop crossed"}</span>
+        {pos.stop_loss_pnl != null && (
+          <span title="PnL if the stop fills at its price, before fees and slippage">
+            <b>{formatMoney(pos.stop_loss_pnl, pos.currency, true)}</b> at stop
+          </span>
+        )}
       </div>
-
-      {/* Center: Big PnL */}
-      <div className="my-3 flex items-baseline justify-between gap-2">
-        <div className={`text-2xl font-bold tracking-tight ${pnlColorClass(pos.total_pnl)}`}>
-          {formatCurrency(pos.total_pnl, pos.currency, true)}
-        </div>
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-            isProfit ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"
-          }`}
-        >
-          {pos.pnl_pct >= 0 ? "+" : ""}
-          {pos.pnl_pct.toFixed(1)}%
-        </span>
+      {/* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */}
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
+        <div
+          className={`h-full rounded-full ${near ? "bg-alert" : "bg-fill"}`}
+          style={{ width: `${Math.min(100, Math.max(0, distance * 5))}%` }}
+        />
       </div>
-
-      {/* Bottom metrics */}
-      <div className="grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2.5 text-xs">
-        <div>
-          <div className="text-slate-500">Qty</div>
-          <div className="font-semibold text-slate-200">{pos.quantity}</div>
-        </div>
-        <div>
-          <div className="text-slate-500">Invested</div>
-          <div className="font-semibold text-slate-200">
-            {formatCurrency(invested, pos.currency)}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-slate-500">Held</div>
-          <div className="font-semibold text-slate-200">
-            <HoldingDays pos={pos} />
-          </div>
-        </div>
-      </div>
-
-      {pos.exchange === "Delta" && (
-        <div className="mt-2.5 border-t border-slate-800/60 pt-2 text-xs">
-          <StopLossInfo pos={pos} />
-        </div>
-      )}
     </div>
   );
 }
 
-function ExchangeSection({
-  title,
-  subtitle,
-  items,
-  emptyText,
-  viewMode,
-  showStopColumn = false,
-}: {
-  title: string;
-  subtitle: string;
-  items: PositionItem[];
-  emptyText: string;
-  viewMode: "CARDS" | "HEATMAP" | "TABLE";
-  showStopColumn?: boolean;
-}) {
-  const totalInvested = items.reduce((acc, pos) => {
-    const inv =
-      pos.notional_value && pos.notional_value > 0
-        ? pos.notional_value
-        : Math.abs(pos.quantity) * pos.entry_price;
-    return acc + inv;
-  }, 0);
-
-  const treemapItems = useMemo<TreemapItem[]>(
-    () =>
-      items.map((pos) => {
-        const inv =
-          pos.notional_value && pos.notional_value > 0
-            ? pos.notional_value
-            : Math.abs(pos.quantity) * pos.entry_price;
-        const weightPct = totalInvested > 0 ? ((inv / totalInvested) * 100).toFixed(1) : "0.0";
-        return {
-          id: pos.id,
-          label: pos.symbol,
-          group: pos.segment || pos.exchange,
-          value: Math.max(inv, 1),
-          changePct: pos.pnl_pct,
-          primaryText: formatCurrency(pos.total_pnl, pos.currency, true),
-          subtitle: `${pos.side} · ${pos.quantity} qty`,
-          tooltipRows: [
-            { label: "Segment", value: `${pos.segment}${pos.product ? ` · ${pos.product}` : ""}` },
-            { label: "Side / Qty", value: `${pos.side} · ${pos.quantity}` },
-            { label: "Held", value: holdingLabel(pos) ?? "--" },
-            { label: "Weight", value: `${weightPct}%` },
-            { label: "Entry", value: formatCurrency(pos.entry_price, pos.currency, false, true) },
-            { label: "LTP", value: formatCurrency(pos.ltp, pos.currency, false, true) },
-            { label: "Invested", value: formatCurrency(inv, pos.currency) },
-            {
-              label: "Total PnL",
-              value: formatCurrency(pos.total_pnl, pos.currency, true),
-              tone: pos.total_pnl >= 0 ? "pos" : "neg",
-            },
-          ],
-        };
-      }),
-    [items, totalInvested]
-  );
-
+function PositionTile({ pos }: { pos: PositionItem }) {
+  const held = holdingLabel(pos);
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
-      <div className="mb-3">
-        <h2 className="text-sm font-semibold text-white">
-          {title}{" "}
-          <span className="ml-1 text-xs font-normal text-slate-400">({items.length})</span>
-        </h2>
-        <p className="text-xs text-slate-500">{subtitle}</p>
+    <article className="min-w-0 rounded-[20px] bg-card p-[18px] min-[1102px]:min-h-[180px]">
+      <div className="flex justify-between gap-2">
+        <h3 className="min-w-0 text-[17px] break-words">
+          <PositionName pos={pos} />
+        </h3>
+        <b>{formatPct(openPnlPct(pos))}</b>
       </div>
-
-      {items.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500">{emptyText}</div>
-      ) : viewMode === "CARDS" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {items.map((pos) => (
-            <PositionCard key={pos.id} pos={pos} />
-          ))}
-        </div>
-      ) : viewMode === "HEATMAP" ? (
-        <TreemapHeatmap items={treemapItems} height={380} emptyText={emptyText} />
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
-                <th className="pb-2 pr-2 font-medium">Symbol</th>
-                <th className="pb-2 pr-2 font-medium">Side</th>
-                <th className="pb-2 pr-2 text-right font-medium">Qty</th>
-                <th className="pb-2 pr-2 text-right font-medium">Invested</th>
-                <th className="pb-2 pr-2 text-right font-medium">Entry → LTP</th>
-                {showStopColumn && <th className="pb-2 pl-4 pr-2 font-medium">Stop-loss</th>}
-                <th className="pb-2 text-right font-medium">PnL</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {items.map((pos) => {
-                const invested =
-                  pos.notional_value && pos.notional_value > 0
-                    ? pos.notional_value
-                    : Math.abs(pos.quantity) * pos.entry_price;
-                return (
-                  <tr key={pos.id} className="hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-2">
-                      <div className="font-semibold text-white">{pos.symbol}</div>
-                      <div className="text-xs text-slate-500">
-                        {pos.segment} · <HoldingDays pos={pos} />
-                      </div>
-                    </td>
-                    <td className="py-2.5 pr-2">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                          pos.side === "LONG"
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-rose-500/15 text-rose-300"
-                        }`}
-                      >
-                        {pos.side}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-2 text-right text-slate-200">{pos.quantity}</td>
-                    <td className="py-2.5 pr-2 text-right text-slate-300">
-                      {formatCurrency(invested, pos.currency)}
-                    </td>
-                    <td className="py-2.5 pr-2 text-right text-slate-300">
-                      {formatCurrency(pos.entry_price, pos.currency, false, true)} →{" "}
-                      <span className="font-medium text-white">
-                        {formatCurrency(pos.ltp, pos.currency, false, true)}
-                      </span>
-                    </td>
-                    {showStopColumn && (
-                      <td className="py-2.5 pl-4 pr-2">
-                        <StopLossInfo pos={pos} />
-                      </td>
-                    )}
-                    <td className={`py-2.5 text-right font-semibold ${pnlColorClass(pos.total_pnl)}`}>
-                      <div>{formatCurrency(pos.total_pnl, pos.currency, true)}</div>
-                      <div className="text-xs font-normal opacity-80">
-                        {pos.pnl_pct >= 0 ? "+" : ""}
-                        {pos.pnl_pct.toFixed(1)}%
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+      <Pnl value={pos.unrealized_pnl} className="text-[34px]/[1.25] font-extrabold tracking-[-0.01em] md:text-4xl/[1.25]">
+        {formatMoney(pos.unrealized_pnl, pos.currency, true)}
+      </Pnl>
+      <div className="flex flex-wrap gap-x-3.5 text-[15px]">
+        <span>
+          {sideLabel(pos)} {Math.abs(pos.quantity)}
+        </span>
+        <span>{formatMoney(investedAmount(pos), pos.currency)} invested</span>
+        {held && (
+          <span title={pos.holding_days_at_least ? HELD_AT_LEAST : "Calendar days since entry (IST)"}>
+            {held === "Today" ? held : `${held} held`}
+          </span>
+        )}
+      </div>
+      {pos.exchange === "Delta" && <StopLoss pos={pos} />}
+    </article>
   );
 }
 
-export function PositionsTable({ positions, orders = [] }: Props) {
-  const [viewMode, setViewMode] = useState<"CARDS" | "HEATMAP" | "TABLE">("CARDS");
-  const zerodhaPositions = positions.filter((p) => p.exchange === "Zerodha");
-  const deltaPositions = positions.filter((p) => p.exchange === "Delta");
+const BASE_COLUMNS: Column[] = [
+  { label: "Position", left: true },
+  { label: "Side", left: true },
+  { label: "Qty" },
+  { label: "Entry" },
+  { label: "Last" },
+  { label: "Invested" },
+  { label: "Held" },
+];
+const STOP_COLUMNS: Column[] = [{ label: "Stop-loss" }, { label: "Away" }, { label: "At stop" }];
+const PNL_COLUMNS: Column[] = [{ label: "%" }, { label: "Open PnL" }];
 
-  const pulse = useMemo(() => {
-    const { gainer: best, loser: worst } = pickTopMovers(positions);
-    const longs = positions.filter((p) => p.side === "LONG").length;
-    const shorts = positions.filter((p) => p.side === "SHORT").length;
-    const rejected = orders.filter((o) => o.is_rejected).length;
-    const filled = orders.length - rejected;
-    const fillRate = orders.length > 0 ? (filled / orders.length) * 100 : 100;
-    return { best, worst, longs, shorts, filled, rejected, fillRate };
-  }, [positions, orders]);
+function PositionRows({ exchange, positions }: { exchange: "Zerodha" | "Delta"; positions: PositionItem[] }) {
+  const stops = exchange === "Delta";
+  return (
+    <Card>
+      <h3 className="mb-3 text-[19px] font-bold">{exchange}</h3>
+      <DataTable
+        columns={[...BASE_COLUMNS, ...(stops ? STOP_COLUMNS : []), ...PNL_COLUMNS]}
+        minWidth={stops ? 980 : 760}
+      >
+        {positions.map((pos) => {
+          const distance = stopDistancePct(pos);
+          const warn = stopNeedsAttention(pos) ? "font-bold text-warn" : "";
+          return (
+            <tr key={pos.id}>
+              <td className="text-left">
+                <PositionName pos={pos} />
+              </td>
+              <td className="text-left">{sideLabel(pos)}</td>
+              <td>{Math.abs(pos.quantity)}</td>
+              <td>{price(pos.entry_price, pos)}</td>
+              <td>{price(pos.ltp, pos)}</td>
+              <td>{formatMoney(investedAmount(pos), pos.currency)}</td>
+              <td title={pos.holding_days_at_least ? HELD_AT_LEAST : undefined}>{holdingLabel(pos) ?? "--"}</td>
+              {stops && (
+                <>
+                  <td className={distance === null ? warn : ""}>
+                    {pos.stop_loss_price
+                      ? `${price(pos.stop_loss_price, pos)}${pos.stop_loss_trailing ? " trailing" : ""}`
+                      : "Not found"}
+                  </td>
+                  <td className={distance === null ? "" : warn}>
+                    {distance === null ? "--" : distance > 0 ? `${distance.toFixed(1)}%` : "Crossed"}
+                  </td>
+                  <td className={pnlColorClass(pos.stop_loss_pnl ?? 0)}>
+                    {pos.stop_loss_pnl == null ? "--" : formatMoney(pos.stop_loss_pnl, pos.currency, true)}
+                  </td>
+                </>
+              )}
+              <td className={pnlColorClass(pos.unrealized_pnl)}>{formatPct(openPnlPct(pos))}</td>
+              <td>
+                <Pnl value={pos.unrealized_pnl} className="font-bold">
+                  {formatMoney(pos.unrealized_pnl, pos.currency, true)}
+                </Pnl>
+              </td>
+            </tr>
+          );
+        })}
+      </DataTable>
+    </Card>
+  );
+}
+
+function PositionHeatmap({ positions }: { positions: PositionItem[] }) {
+  const items = useMemo<TreemapItem[]>(() => {
+    const total = positions.reduce((sum, p) => sum + investedAmount(p), 0);
+    return positions.map((pos) => {
+      const invested = investedAmount(pos);
+      const { name, expiry } = readableSymbol(pos.symbol, pos.exchange);
+      return {
+        id: pos.id,
+        label: name,
+        group: pos.exchange,
+        value: Math.max(invested, 1),
+        changePct: openPnlPct(pos),
+        primaryText: formatMoney(pos.unrealized_pnl, pos.currency, true),
+        subtitle: `${sideLabel(pos)} ${Math.abs(pos.quantity)}${expiry ? `, ${expiry}` : ""}`,
+        tooltipRows: [
+          { label: "Invested", value: formatMoney(invested, pos.currency) },
+          { label: "Share of invested", value: `${total > 0 ? ((invested / total) * 100).toFixed(1) : "0.0"}%` },
+          { label: "Entry", value: price(pos.entry_price, pos) },
+          { label: "Last", value: price(pos.ltp, pos) },
+          { label: "Held", value: holdingLabel(pos) ?? "--" },
+          { label: "Realized", value: formatMoney(pos.realized_pnl, pos.currency, true) },
+          {
+            label: "Open PnL",
+            value: formatMoney(pos.unrealized_pnl, pos.currency, true),
+            tone: pos.unrealized_pnl >= 0 ? "pos" : "neg",
+          },
+        ],
+      };
+    });
+  }, [positions]);
+  return <TreemapHeatmap items={items} height={340} hintText="Size shows the amount invested, colour shows the return" />;
+}
+
+export function PositionsTable({ positions }: { positions: PositionItem[] }) {
+  const [view, setView] = useState<ViewMode>("TILES");
+  const groups = (["Zerodha", "Delta"] as const).map((exchange) => ({
+    exchange,
+    items: positions.filter((p) => p.exchange === exchange),
+  }));
 
   return (
-    <div className="space-y-3">
-      {/* Portfolio Pulse Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Top Gainer</span>
-            <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-          </div>
-          {pulse.best ? (
-            <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="truncate text-xs font-bold text-white">{pulse.best.symbol}</span>
-              <span className={`text-sm font-bold ${pnlColorClass(pulse.best.total_pnl)}`}>
-                {formatCurrency(pulse.best.total_pnl, pulse.best.currency, true)}
-              </span>
-            </div>
+    <section>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <h2 className="text-[19px] font-bold">Positions</h2>
+        <Segmented label="Position view" options={VIEWS} value={view} onChange={setView} />
+      </div>
+      <div
+        className={`grid items-start gap-3.5 ${view === "TABLE" ? "grid-cols-1" : "md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}
+      >
+        {groups.map(({ exchange, items }) =>
+          items.length === 0 ? (
+            <Card key={exchange} className="text-soft">
+              No open {exchange} positions
+            </Card>
+          ) : view === "TABLE" ? (
+            <PositionRows key={exchange} exchange={exchange} positions={items} />
+          ) : view === "HEATMAP" ? (
+            <PositionHeatmap key={exchange} positions={items} />
           ) : (
-            <div className="mt-1 text-xs text-slate-500">
-              {positions.length === 0 ? "No active positions" : "No positions in profit"}
+            <div key={exchange} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3.5">
+              {items.map((pos) => (
+                <PositionTile key={pos.id} pos={pos} />
+              ))}
             </div>
-          )}
-        </div>
-
-        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Top Loser</span>
-            <TrendingDown className="h-3.5 w-3.5 text-rose-400" />
-          </div>
-          {pulse.worst ? (
-            <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="truncate text-xs font-bold text-white">{pulse.worst.symbol}</span>
-              <span className={`text-sm font-bold ${pnlColorClass(pulse.worst.total_pnl)}`}>
-                {formatCurrency(pulse.worst.total_pnl, pulse.worst.currency, true)}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1 text-xs text-slate-500">
-              {positions.length === 0 ? "No active positions" : "No losers — all in profit"}
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Long vs Short</span>
-            <span className="font-semibold text-slate-200">
-              {pulse.longs}L / {pulse.shorts}S
-            </span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            {positions.length > 0 && (
-              <div className="flex h-full w-full">
-                <div
-                  className="h-full bg-emerald-500"
-                  style={{ width: `${(pulse.longs / positions.length) * 100}%` }}
-                />
-                <div
-                  className="h-full bg-rose-500"
-                  style={{ width: `${(pulse.shorts / positions.length) * 100}%` }}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-md border border-slate-800 bg-slate-900/70 p-3">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Order Execution</span>
-            <span className="font-semibold text-slate-200">
-              {pulse.filled} OK · {pulse.rejected} Rej
-            </span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full ${
-                pulse.rejected > 0 ? "bg-amber-400" : "bg-emerald-500"
-              }`}
-              style={{ width: `${pulse.fillRate}%` }}
-            />
-          </div>
-        </div>
+          )
+        )}
       </div>
-
-      <div className="flex justify-end">
-        <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setViewMode("CARDS")}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === "CARDS"
-                ? "bg-slate-800 text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            Cards
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("HEATMAP")}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === "HEATMAP"
-                ? "bg-slate-800 text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <Flame className="h-3.5 w-3.5" />
-            Heatmap
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("TABLE")}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === "TABLE"
-                ? "bg-slate-800 text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <Table2 className="h-3.5 w-3.5" />
-            Table
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <ExchangeSection
-          title="Zerodha Positions"
-          subtitle="MCX · Nifty & Stock Options · Intraday Stocks (INR)"
-          items={zerodhaPositions}
-          emptyText="No open Zerodha positions."
-          viewMode={viewMode}
-        />
-        <ExchangeSection
-          title="Delta Exchange Positions"
-          subtitle="Crypto Futures (USD)"
-          items={deltaPositions}
-          emptyText="No open Delta positions."
-          viewMode={viewMode}
-          showStopColumn
-        />
-      </div>
-    </div>
+    </section>
   );
 }

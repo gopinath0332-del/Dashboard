@@ -1,117 +1,140 @@
-import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { Fragment, useState } from "react";
 import type { OrderItem } from "../types";
-import { formatCurrency } from "../utils/format";
+import { formatCurrency, formatMoney } from "../utils/format";
+import { readableSymbol } from "../utils/symbol";
+import { Card, DataTable, ListRow, Segmented, type Column } from "./ui";
 
-interface Props {
-  orders: OrderItem[];
+type Filter = "ALL" | "OPEN" | "REJECTED";
+
+const OPEN_STATUSES = new Set(["OPEN", "PENDING", "TRIGGER PENDING", "LIVE"]);
+const isOpen = (order: OrderItem) => OPEN_STATUSES.has(order.status.toUpperCase());
+
+const COLUMNS: Column[] = [
+  { label: "Time", left: true },
+  { label: "Order", left: true },
+  { label: "Side", left: true },
+  { label: "Filled" },
+  { label: "Price" },
+  { label: "Margin" },
+  { label: "Charges" },
+  { label: "Status" },
+];
+
+const currencyOf = (order: OrderItem) => (order.exchange === "Zerodha" ? "INR" : "USD");
+
+function describe(order: OrderItem) {
+  const currency = currencyOf(order);
+  const status = order.status.toUpperCase();
+  const text = order.status.toLowerCase();
+  const { name, expiry } = readableSymbol(order.symbol, order.exchange);
+  return {
+    name,
+    expiry,
+    side: order.side === "BUY" ? "Buy" : "Sell",
+    // "2026-12-22 11:02:08" -> "11:02"; anything else is shown as it came.
+    time: /\b(\d{2}:\d{2}):\d{2}/.exec(order.timestamp)?.[1] ?? order.timestamp,
+    filled: `${order.filled_quantity} of ${order.quantity}`,
+    price: order.price > 0 ? formatCurrency(order.price, currency, false, true) : "Market",
+    margin: order.margin != null ? formatMoney(order.margin, currency) : null,
+    charges: order.charges != null ? formatMoney(order.charges, currency) : null,
+    status:
+      status === "TRIGGER PENDING"
+        ? "Stop-loss" // Our bots only use trigger orders as stop-losses
+        : status === "COMPLETE"
+          ? "Filled"
+          : text.charAt(0).toUpperCase() + text.slice(1),
+  };
 }
 
-export function OrdersPanel({ orders }: Props) {
-  const [tab, setTab] = useState<"ALL" | "OPEN" | "REJECTED">("ALL");
-
-  const rejectedCount = orders.filter((o) => o.is_rejected).length;
-  const openStatuses = new Set(["OPEN", "PENDING", "TRIGGER PENDING", "LIVE"]);
-
-  const filtered = orders.filter((o) => {
-    if (tab === "REJECTED") return o.is_rejected;
-    if (tab === "OPEN") return openStatuses.has(o.status.toUpperCase());
-    return true;
-  });
+export function OrdersPanel({ orders }: { orders: OrderItem[] }) {
+  const [filter, setFilter] = useState<Filter>("ALL");
+  const open = orders.filter(isOpen);
+  const rejected = orders.filter((o) => o.is_rejected);
+  const shown = { ALL: orders, OPEN: open, REJECTED: rejected }[filter];
 
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-white">Orders & Rejections Feed</h2>
-          {rejectedCount > 0 && (
-            <span className="flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-xs font-semibold text-rose-300">
-              <AlertTriangle className="h-3 w-3" />
-              {rejectedCount} Rejected
-            </span>
-          )}
-        </div>
-
-        <div className="flex gap-1 text-xs">
-          {(["ALL", "OPEN", "REJECTED"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                tab === t
-                  ? "bg-slate-700 text-white"
-                  : "bg-slate-800/80 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+    <Card>
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <h2 className="text-[19px] font-bold">Today</h2>
+        <Segmented
+          label="Filter orders"
+          options={[
+            ["ALL", `All ${orders.length}`],
+            ["OPEN", `Open ${open.length}`],
+            ["REJECTED", `Rejected ${rejected.length}`],
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
 
-      <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-        {filtered.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">No orders in this view.</p>
-        ) : (
-          filtered.map((ord) => (
-            <div
-              key={`${ord.exchange}-${ord.id}`}
-              className={`rounded-lg border p-2.5 text-xs ${
-                ord.is_rejected
-                  ? "border-rose-500/40 bg-rose-950/30"
-                  : "border-slate-800 bg-slate-950/60"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                      ord.side === "BUY"
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-rose-500/15 text-rose-300"
-                    }`}
-                  >
-                    {ord.side}
-                  </span>
-                  <span className="font-semibold text-white">{ord.symbol}</span>
-                  <span className="text-slate-400">
-                    {ord.filled_quantity}/{ord.quantity} @{" "}
-                    {formatCurrency(ord.price, ord.exchange === "Zerodha" ? "INR" : "USD")}
-                  </span>
-                  {ord.margin != null && (
-                    <span className="text-slate-500">
-                      · Margin {formatCurrency(ord.margin, ord.exchange === "Zerodha" ? "INR" : "USD")}
-                    </span>
-                  )}
-                  {ord.charges != null && (
-                    <span className="text-amber-300/80">
-                      · Charges {formatCurrency(ord.charges, ord.exchange === "Zerodha" ? "INR" : "USD")}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                      ord.is_rejected
-                        ? "bg-rose-500/20 text-rose-300"
-                        : "bg-slate-800 text-slate-300"
-                    }`}
-                  >
-                    {/* Our bots only use trigger orders as stop-losses */}
-                    {ord.status === "TRIGGER PENDING" ? "STOP LOSS" : ord.status}
-                  </span>
-                  <span className="text-xs text-slate-500">{ord.timestamp}</span>
-                </div>
-              </div>
-              {ord.status_message && (
-                <p className="mt-1 text-xs text-rose-300">{ord.status_message}</p>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      {shown.length === 0 ? (
+        <p className="border-t border-line py-4 text-soft">
+          {filter === "ALL" ? "No orders today" : filter === "OPEN" ? "No open orders" : "No rejected orders"}
+        </p>
+      ) : (
+        <>
+          <div className="max-md:hidden">
+            <DataTable columns={COLUMNS} minWidth={680}>
+              {shown.map((order) => {
+                const d = describe(order);
+                return (
+                  <Fragment key={`${order.exchange}-${order.id}`}>
+                    <tr>
+                      <td className="text-left text-soft" title={order.timestamp}>
+                        {d.time}
+                      </td>
+                      <td className="text-left" title={order.symbol}>
+                        <b>{d.name}</b> {d.expiry}
+                      </td>
+                      <td className="text-left">{d.side}</td>
+                      <td>{d.filled}</td>
+                      <td>{d.price}</td>
+                      <td>{d.margin ?? "--"}</td>
+                      <td>{d.charges ?? "--"}</td>
+                      <td className={order.is_rejected ? "font-bold text-warn" : ""}>{d.status}</td>
+                    </tr>
+                    {order.status_message && (
+                      <tr className="[&_td]:border-t-0! [&_td]:pt-0!">
+                        <td />
+                        <td
+                          colSpan={7}
+                          className={`text-left text-[15px] whitespace-normal! ${order.is_rejected ? "text-warn" : "text-soft"}`}
+                        >
+                          {order.status_message}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </DataTable>
+          </div>
+          <ul className="md:hidden">
+            {shown.map((order) => {
+              const d = describe(order);
+              const costs = [d.margin && `Margin ${d.margin}`, d.charges && `Charges ${d.charges}`].filter(Boolean);
+              return (
+                <ListRow
+                  key={`${order.exchange}-${order.id}`}
+                  title={`${d.name} ${d.expiry}`}
+                  detail={
+                    <>
+                      {d.side} {d.time}, {d.filled} filled
+                      {costs.length > 0 && <div>{costs.join(", ")}</div>}
+                      {order.status_message && (
+                        <div className={order.is_rejected ? "text-warn" : ""}>{order.status_message}</div>
+                      )}
+                    </>
+                  }
+                  value={<span className={order.is_rejected ? "text-warn" : ""}>{d.status}</span>}
+                  note={d.price}
+                />
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Card>
   );
 }

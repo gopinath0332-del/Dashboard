@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnalyticsPanels } from "./components/AnalyticsPanels";
-import { CommandBar } from "./components/CommandBar";
-import { DailyPnlHistory } from "./components/DailyPnlHistory";
+import { AlertBar } from "./components/AlertBar";
+import { CommandBar, type TabKey } from "./components/CommandBar";
 import { HoldingsTable } from "./components/HoldingsTable";
 import { OrdersPanel } from "./components/OrdersPanel";
-import { PnlChart } from "./components/PnlChart";
+import { AccountCards, MarketQuotes, SegmentTiles } from "./components/Overview";
 import { PositionsTable } from "./components/PositionsTable";
 import { SystemHealthFooter } from "./components/SystemHealthFooter";
 import type { DashboardData } from "./types";
+import { buildAlerts, stopNeedsAttention } from "./utils/alerts";
+import { formatTime } from "./utils/format";
 import { buildTabTitle } from "./utils/title";
-
-type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
 
 function playBeep() {
   try {
@@ -42,7 +41,7 @@ export function App() {
       return "dark";
     }
   });
-  const [activeTab, setActiveTab] = useState<TabKey>("POSITIONS");
+  const [activeTab, setActiveTab] = useState<TabKey>("DASHBOARD");
   const prevRejectedRef = useRef<number>(0);
   const inFlightRef = useRef(false);
 
@@ -102,118 +101,67 @@ export function App() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
+      <div className="grid min-h-screen place-items-center p-4 text-center">
         {error ? (
-          <div className="rounded-md border border-rose-500/40 bg-rose-950/30 p-6 text-center">
-            <p className="text-sm font-semibold text-rose-300">Backend Unreachable: {error}</p>
+          <div className="rounded-[20px] bg-card p-6">
+            <p className="text-lg font-bold">Cannot reach the dashboard server</p>
+            <p className="mt-1 text-soft">{error}</p>
             <button
               type="button"
               onClick={() => void fetchDashboard()}
-              className="mt-3 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="mt-4 min-h-11 rounded-[14px] bg-ink px-5 font-bold text-page"
             >
-              Retry
+              Try again
             </button>
           </div>
         ) : (
-          <p className="text-sm text-slate-400">Loading Trading Dashboard...</p>
+          <p className="text-soft">Loading...</p>
         )}
       </div>
     );
   }
 
-  const rejectedCount = data.orders.filter((o) => o.is_rejected).length;
   const openPositions = data.positions.filter((p) => p.quantity !== 0);
-
-  const tabs: { key: TabKey; label: string; badge?: number; alert?: boolean }[] = [
-    { key: "POSITIONS", label: "Open Positions", badge: openPositions.length },
-    { key: "HOLDINGS", label: "Stock Holdings", badge: data.holdings.length },
-    {
-      key: "ORDERS",
-      label: "Orders",
-      badge: rejectedCount > 0 ? rejectedCount : data.orders.length,
-      alert: rejectedCount > 0,
-    },
-    { key: "ANALYTICS", label: "PnL Chart & Breakdown" },
-    {
-      key: "HISTORY",
-      label: "Daily History",
-      badge: data.daily_pnl_history?.length ?? 0,
-    },
-  ];
+  const alerts = buildAlerts(data);
+  if (error) {
+    alerts.unshift({ id: "refresh", text: `Last refresh failed (${error}). Showing data from ${formatTime(data.updated_at)}` });
+  }
 
   return (
-    <div className="min-h-screen bg-slate-950 p-3 text-slate-100 md:p-4">
-      <div className="w-full space-y-4">
-        {error && (
-          <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-2 text-xs text-rose-200">
-            Last refresh failed ({error}) — showing cached snapshot.
-          </div>
-        )}
+    <div className="mx-auto flex min-h-screen max-w-[1760px] flex-col gap-3.5 p-4 md:px-8 md:py-6">
+      <CommandBar
+        data={data}
+        loading={loading}
+        activeTab={activeTab}
+        refreshInterval={refreshInterval}
+        soundEnabled={soundEnabled}
+        theme={theme}
+        onChangeTab={setActiveTab}
+        onRefresh={() => void fetchDashboard()}
+        onChangeInterval={setRefreshInterval}
+        onToggleSound={() => setSoundEnabled((v) => !v)}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+      />
+      <AlertBar
+        alerts={alerts}
+        allClear={!openPositions.some(stopNeedsAttention)}
+        onOpenOrders={() => setActiveTab("ORDERS")}
+      />
 
-        <CommandBar
-          data={data}
-          loading={loading}
-          refreshInterval={refreshInterval}
-          soundEnabled={soundEnabled}
-          theme={theme}
-          onRefresh={() => void fetchDashboard()}
-          onChangeInterval={setRefreshInterval}
-          onToggleSound={() => setSoundEnabled((v) => !v)}
-          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-        />
-
-        {/* Clean Tab Navigation */}
-        <div role="tablist" className="flex flex-wrap gap-5 border-b border-slate-800">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                role="tab"
-                aria-selected={active}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-sm transition ${
-                  active
-                    ? "border-white font-medium text-white"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={`text-xs tabular-nums ${tab.alert ? "font-semibold text-rose-400" : "text-slate-500"}`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active View */}
-        {activeTab === "POSITIONS" && (
-          <PositionsTable positions={openPositions} orders={data.orders} />
+      <main className="flex flex-col gap-3.5">
+        {activeTab === "DASHBOARD" && (
+          <>
+            <MarketQuotes quotes={[...(data.nifty ? [data.nifty] : []), ...(data.commodities ?? [])]} />
+            <AccountCards data={data} />
+            <PositionsTable positions={openPositions} />
+            <SegmentTiles segments={data.segment_breakdown} />
+          </>
         )}
         {activeTab === "HOLDINGS" && <HoldingsTable holdings={data.holdings} />}
         {activeTab === "ORDERS" && <OrdersPanel orders={data.orders} />}
-        {activeTab === "ANALYTICS" && (
-          <div className="space-y-4">
-            <PnlChart points={data.pnl_history} theme={theme} />
-            <AnalyticsPanels
-              segments={data.segment_breakdown}
-              margins={data.margins}
-              holdings={data.holdings}
-            />
-          </div>
-        )}
-        {activeTab === "HISTORY" && (
-          <DailyPnlHistory items={data.daily_pnl_history ?? []} />
-        )}
+      </main>
 
-        <SystemHealthFooter health={data.system_health} />
-      </div>
+      <SystemHealthFooter bots={data.bot_health} health={data.system_health} />
     </div>
   );
 }

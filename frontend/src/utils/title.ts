@@ -4,7 +4,7 @@ import { formatCurrency } from "./format.ts";
 const APP_NAME = "Trading Dashboard";
 
 /** True when the exchange's numbers can be trusted (live auth or mock data). */
-function isAvailable(data: DashboardData, exchange: "Zerodha" | "Delta"): boolean {
+export function isAvailable(data: DashboardData, exchange: "Zerodha" | "Delta"): boolean {
   const auth = data.auth_statuses.find((a) => a.exchange === exchange);
   return auth?.status === "Authenticated" || auth?.status === "Mock";
 }
