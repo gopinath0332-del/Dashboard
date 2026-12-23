@@ -95,7 +95,6 @@ function AccountCard({ data, exchange, pnl }: { data: DashboardData; exchange: "
         {headline}
       </Pnl>
       <div className="mt-3 mb-4 flex flex-wrap justify-between gap-x-[18px] gap-y-2.5">
-        <Figure label="Realized">{money(pnl.realized)}</Figure>
         <Figure label="Total">{money(pnl.total)}</Figure>
         {exchange === "Zerodha" && pnl.day != null && <Figure label="Since close">{money(pnl.day)}</Figure>}
       </div>
