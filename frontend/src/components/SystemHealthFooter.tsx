@@ -1,40 +1,40 @@
 import { useState } from "react";
-import { Check, Copy, CircleHelp, TriangleAlert } from "lucide-react";
-import type { BotHealthItem, SystemHealth } from "../types";
+import { Check, Copy, Cpu, ExternalLink, Globe, HardDrive, Thermometer } from "lucide-react";
+import type { SystemHealth } from "../types";
 
 interface Props {
-  bots: BotHealthItem[];
   health?: SystemHealth | null;
 }
 
 function formatMemory(mb?: number | null): string {
-  if (mb == null) return "--";
-  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+  if (mb === null || mb === undefined) return "--";
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.round(mb)} MB`;
 }
 
-function BotStatus({ bot }: { bot: BotHealthItem }) {
-  const Icon = bot.status === "Running" ? Check : bot.status === "Stopped" ? TriangleAlert : CircleHelp;
-  return (
-    <span
-      title={`${bot.service}: ${bot.status}`}
-      className={`inline-flex items-center gap-1.5 ${bot.status === "Stopped" ? "font-bold text-warn" : "text-ink"}`}
-    >
-      <Icon className="size-4" aria-hidden />
-      {bot.name.replace(/^(Zerodha|Delta)-/, "")}
-      {bot.status !== "Running" && ` ${bot.status.toLowerCase()}`}
-      {bot.status === "Running" && <span className="sr-only"> running</span>}
-    </span>
-  );
+function tempColorClass(temp?: number | null): string {
+  if (temp === null || temp === undefined) return "text-slate-400";
+  if (temp >= 78) return "text-rose-400";
+  if (temp >= 65) return "text-amber-400";
+  return "text-emerald-400";
 }
 
-export function SystemHealthFooter({ bots, health }: Props) {
+export function SystemHealthFooter({ health }: Props) {
   const [copied, setCopied] = useState(false);
-  const tunnelUrl = health?.tunnel_url;
+
+  if (!health) return null;
+
+  const hasMetrics =
+    health.cpu_temp_c !== null && health.cpu_temp_c !== undefined ||
+    health.ram_pct !== null && health.ram_pct !== undefined ||
+    Boolean(health.tunnel_url);
+
+  if (!hasMetrics) return null;
 
   const handleCopy = async () => {
-    if (!tunnelUrl) return;
+    if (!health.tunnel_url) return;
     try {
-      await navigator.clipboard.writeText(tunnelUrl);
+      await navigator.clipboard.writeText(health.tunnel_url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -43,53 +43,78 @@ export function SystemHealthFooter({ bots, health }: Props) {
   };
 
   return (
-    <footer className="mt-auto flex flex-wrap items-center justify-between gap-x-7 gap-y-2.5 px-1 pt-1 text-[15px] text-soft">
-      {bots.length > 0 && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-          <span>Bots</span>
-          {bots.map((bot) => (
-            <BotStatus key={bot.service} bot={bot} />
-          ))}
-        </div>
-      )}
+    <footer className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800/90 bg-slate-900/50 px-4 py-2 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="font-semibold uppercase tracking-wider text-xs text-slate-500">
+          Pi Health
+        </span>
 
-      {health && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-          {health.cpu_temp_c != null && (
-            <span className={health.cpu_temp_c >= 65 ? "font-bold text-warn" : ""}>Pi {health.cpu_temp_c.toFixed(1)}°C</span>
-          )}
-          {health.ram_pct != null && (
-            <span>
-              RAM {formatMemory(health.ram_used_mb)} of {formatMemory(health.ram_total_mb)}
-            </span>
-          )}
-          {health.load_1m != null && <span>Load {health.load_1m.toFixed(2)}</span>}
-          {health.uptime_hours != null && <span>Up {health.uptime_hours.toFixed(1)} h</span>}
-        </div>
-      )}
+        {health.cpu_temp_c !== null && health.cpu_temp_c !== undefined && (
+          <span className="flex items-center gap-1.5">
+            <Thermometer className={`h-3.5 w-3.5 ${tempColorClass(health.cpu_temp_c)}`} />
+            <span>CPU:</span>
+            <strong className={tempColorClass(health.cpu_temp_c)}>
+              {health.cpu_temp_c.toFixed(1)}°C
+            </strong>
+          </span>
+        )}
 
-      {tunnelUrl && (
-        <div className="flex min-w-0 items-center gap-2">
+        {health.ram_pct !== null && health.ram_pct !== undefined && (
+          <span className="flex items-center gap-1.5">
+            <HardDrive className="h-3.5 w-3.5 text-sky-400" />
+            <span>RAM:</span>
+            <strong className="text-slate-200">
+              {formatMemory(health.ram_used_mb)} / {formatMemory(health.ram_total_mb)}
+            </strong>
+            <span className="text-slate-500">({health.ram_pct.toFixed(0)}%)</span>
+          </span>
+        )}
+
+        {health.load_1m !== null && health.load_1m !== undefined && (
+          <span className="flex items-center gap-1.5">
+            <Cpu className="h-3.5 w-3.5 text-indigo-400" />
+            <span>Load:</span>
+            <strong className="text-slate-200">{health.load_1m.toFixed(2)}</strong>
+          </span>
+        )}
+
+        {health.uptime_hours !== null && health.uptime_hours !== undefined && (
+          <span>
+            Uptime: <strong className="text-slate-200">{health.uptime_hours.toFixed(1)}h</strong>
+          </span>
+        )}
+      </div>
+
+      {health.tunnel_url && (
+        <div className="flex items-center gap-2">
+          <Globe className="h-3.5 w-3.5 text-emerald-400" />
           <a
-            href={tunnelUrl}
+            href={health.tunnel_url}
             target="_blank"
             rel="noreferrer"
-            className="min-w-0 text-sm break-all text-ink underline underline-offset-2"
+            className="flex items-center gap-1 truncate text-slate-300 underline decoration-slate-700 underline-offset-2 hover:text-emerald-300"
           >
-            {tunnelUrl.replace(/^https?:\/\//, "")}
+            <span className="max-w-[260px] truncate sm:max-w-none">{health.tunnel_url}</span>
+            <ExternalLink className="h-3 w-3 shrink-0 text-slate-500" />
           </a>
           <button
             type="button"
             onClick={() => void handleCopy()}
-            aria-label="Copy tunnel link"
-            title="Copy tunnel link"
-            className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-card text-ink hover:bg-raised"
+            className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+            title="Copy Cloudflare Tunnel URL"
           >
-            {copied ? <Check className="size-[19px]" /> : <Copy className="size-[19px]" />}
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-400" />
+                <span className="text-emerald-300">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                <span>Copy</span>
+              </>
+            )}
           </button>
-          <span role="status" className="sr-only">
-            {copied ? "Copied" : ""}
-          </span>
         </div>
       )}
     </footer>

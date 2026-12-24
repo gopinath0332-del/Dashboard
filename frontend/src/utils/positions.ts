@@ -1,20 +1,21 @@
 import type { PositionItem } from "../types";
 
-/** Money put into a position: the margin or value the backend reports, else quantity x entry price. */
-export function investedAmount(pos: PositionItem): number {
-  return pos.notional_value && pos.notional_value > 0
-    ? pos.notional_value
-    : Math.abs(pos.quantity) * pos.entry_price;
-}
-
 /**
- * Return on the open PnL. Zerodha's pnl_pct also counts PnL already booked on the position,
- * so it would not match the open amount shown next to it. Delta's is already open-only.
+ * Best and worst position by PnL %.
+ * A position only counts as a gainer if it is in profit, and as a loser if it is in loss,
+ * so the "Top Loser" card never shows a profitable position (and vice versa).
  */
-export function openPnlPct(pos: PositionItem): number {
-  if (pos.exchange === "Delta") return pos.pnl_pct;
-  const invested = investedAmount(pos);
-  return invested > 0 ? (pos.unrealized_pnl / invested) * 100 : 0;
+export function pickTopMovers(positions: PositionItem[]): {
+  gainer: PositionItem | null;
+  loser: PositionItem | null;
+} {
+  let gainer: PositionItem | null = null;
+  let loser: PositionItem | null = null;
+  for (const p of positions) {
+    if (p.total_pnl > 0 && (!gainer || p.pnl_pct > gainer.pnl_pct)) gainer = p;
+    if (p.total_pnl < 0 && (!loser || p.pnl_pct < loser.pnl_pct)) loser = p;
+  }
+  return { gainer, loser };
 }
 
 /**

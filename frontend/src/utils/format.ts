@@ -22,23 +22,6 @@ export function formatCurrency(
   return `${symbol}${formatted}`;
 }
 
-/** Money for tiles and tables: decimals only when they matter (below 1,000 and not a whole amount). */
-export function formatMoney(value: number, currency: "INR" | "USD", showSign = false): string {
-  const rounded = Math.round(value * 100) / 100;
-  const text = formatCurrency(
-    Math.abs(rounded) >= 1000 ? Math.round(rounded) : rounded,
-    currency,
-    showSign
-  );
-  return text.replace(/\.00$/, "");
-}
-
-export function formatPct(value: number, decimals = 1): string {
-  const text = Math.abs(value).toFixed(decimals);
-  if (Number(text) === 0) return `${text}%`;
-  return `${value > 0 ? "+" : "-"}${text}%`;
-}
-
 export function formatTime(iso: string): string {
   if (!iso) return "--";
   const d = new Date(iso);
@@ -52,9 +35,9 @@ export function formatTime(iso: string): string {
 }
 
 export function pnlColorClass(value: number): string {
-  if (value > 0) return "text-gain";
-  if (value < 0) return "text-loss";
-  return "text-ink";
+  if (value > 0) return "text-emerald-400";
+  if (value < 0) return "text-rose-400";
+  return "text-slate-300";
 }
 
 /**

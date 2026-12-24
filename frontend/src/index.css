@@ -1,76 +1,52 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo";
 
-/* Dark is the default; html.light overrides the same names below. */
+/* Warm neutrals instead of Tailwind's blue-tinted slate; components keep using slate-* names. */
 @theme {
-  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-
-  --color-page: #14111d;
-  --color-card: #231e32;
-  --color-raised: #3b3452;
-  --color-line: #38314d;
-  --color-ink: #f5f2fb;
-  --color-soft: #b6aecb;
-  --color-fill: #b9c4c0;
-  --color-gain: #8fe0b8;
-  --color-loss: #ffb0b3;
-  --color-warn: #ffc83d;
-  --color-alert: #ffc83d;
-  --color-alert-ink: #1d1730;
-}
-
-/* Heatmap steps, weak to strong. White text is readable on every step. */
-:root {
-  --heat-0: #2e2840;
-  --heat-g1: #1b312a;
-  --heat-g2: #1d3f33;
-  --heat-g3: #204d3d;
-  --heat-g4: #245c48;
-  --heat-r1: #3a252d;
-  --heat-r2: #4a2831;
-  --heat-r3: #5b2b36;
-  --heat-r4: #6d2f3b;
-}
-
-html.light {
-  --color-page: #efedf3;
-  --color-card: #ffffff;
-  --color-raised: #e3dfeb;
-  --color-line: #e6e2ee;
-  --color-ink: #1d1730;
-  --color-soft: #5d5670;
-  --color-fill: #5d5670;
-  --color-gain: #0b7549;
-  --color-loss: #be2f3a;
-  --color-warn: #8a5300;
-
-  --heat-0: #6b6580;
-  --heat-g1: #3f7a63;
-  --heat-g2: #2a6f55;
-  --heat-g3: #166347;
-  --heat-g4: #07573a;
-  --heat-r1: #8e5560;
-  --heat-r2: #9c404b;
-  --heat-r3: #a83340;
-  --heat-r4: #a8202d;
+  --color-slate-950: #0c0c0b;
+  --color-slate-900: #151513;
+  --color-slate-800: #24231f;
+  --color-slate-700: #34332e;
+  --color-slate-600: #57554d;
+  --color-slate-500: #7d796f;
+  --color-slate-400: #a39f94;
+  --color-slate-300: #c8c4b8;
+  --color-slate-200: #e2ded3;
+  --color-slate-100: #f2efe7;
 }
 
 @layer base {
-  html {
-    color-scheme: dark;
-  }
-  html.light {
-    color-scheme: light;
-  }
   body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
   }
-  button:not(:disabled),
-  select {
-    cursor: pointer;
-  }
-  :focus-visible {
-    outline: 2px solid var(--color-ink);
-    outline-offset: 2px;
-  }
+}
+
+html.light {
+  --color-slate-950: #f4f2ec;
+  --color-slate-900: #fbfaf6;
+  --color-slate-800: #e6e2d8;
+  --color-slate-700: #d3cec2;
+  --color-slate-600: #a8a397;
+  --color-slate-500: #706c62;
+  --color-slate-400: #55524a;
+  --color-slate-300: #3d3b35;
+  --color-slate-200: #2a2925;
+  --color-slate-100: #1a1917;
+  --color-white: #1a1917;
+
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-950: #ecfdf5;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-rose-950: #fff1f2;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-indigo-300: #4338ca;
+  --color-sky-400: #0284c7;
+}
+
+html.light .bg-emerald-600,
+html.light .bg-rose-500 {
+  color: #ffffff;
 }

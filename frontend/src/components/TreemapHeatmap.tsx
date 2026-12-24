@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import { formatPct } from "../utils/format";
 
 export interface TreemapItem {
   id: string;
@@ -9,7 +8,7 @@ export interface TreemapItem {
   value: number; // Determines tile area
   changePct: number; // Determines tile color
   primaryText?: string; // e.g. formatted PnL
-  subtitle?: string; // e.g. "50 shares, ₹64,825"
+  subtitle?: string; // e.g. "50 qty · LTP ₹1,296"
   tooltipRows?: { label: string; value: string; tone?: "pos" | "neg" | "neutral" }[];
 }
 
@@ -33,13 +32,25 @@ interface TreemapHeatmapProps {
   colorScale?: "day" | "overall";
 }
 
-/** Upper bounds (%) of the flat, weak, medium and strong steps; colours are the --heat-* variables. */
-const STEPS = { day: [0.05, 1, 3, 6], overall: [0.5, 5, 12, 20] } as const;
+/**
+ * TradingView-inspired color ramp based on percentage change.
+ */
+function getTileColors(
+  pct: number,
+  colorScale: "day" | "overall" = "day"
+): { bg: string; hoverBorder: string } {
+  const [t1, t2, t3, t4] =
+    colorScale === "overall" ? [0.5, 5, 12, 20] : [0.05, 1, 3, 6];
 
-function tileColor(pct: number, colorScale: "day" | "overall"): string {
-  const level = STEPS[colorScale].filter((limit) => Math.abs(pct) >= limit).length;
-  if (level === 0) return "var(--heat-0)";
-  return `var(--heat-${pct > 0 ? "g" : "r"}${level})`;
+  if (pct >= t4) return { bg: "#089981", hoverBorder: "#6ee7b7" };
+  if (pct >= t3) return { bg: "#0d7c5f", hoverBorder: "#6ee7b7" };
+  if (pct >= t2) return { bg: "#135d47", hoverBorder: "#34d399" };
+  if (pct > t1) return { bg: "#144235", hoverBorder: "#34d399" };
+  if (pct <= -t4) return { bg: "#f23645", hoverBorder: "#fda4af" };
+  if (pct <= -t3) return { bg: "#b92432", hoverBorder: "#fda4af" };
+  if (pct <= -t2) return { bg: "#83202a", hoverBorder: "#fb7185" };
+  if (pct < -t1) return { bg: "#571c24", hoverBorder: "#fb7185" };
+  return { bg: "#2a2e39", hoverBorder: "#94a3b8" };
 }
 
 /**
@@ -136,6 +147,27 @@ function squarify<T extends { weight: number }>(items: T[], rect: Rect): LayoutN
   return result;
 }
 
+const LEGEND_STEPS_BY_SCALE = {
+  day: [
+    { label: "-6%", bg: "#f23645" },
+    { label: "-3%", bg: "#b92432" },
+    { label: "-1%", bg: "#83202a" },
+    { label: "0%", bg: "#2a2e39" },
+    { label: "+1%", bg: "#135d47" },
+    { label: "+3%", bg: "#0d7c5f" },
+    { label: "+6%", bg: "#089981" },
+  ],
+  overall: [
+    { label: "-20%", bg: "#f23645" },
+    { label: "-12%", bg: "#b92432" },
+    { label: "-5%", bg: "#83202a" },
+    { label: "0%", bg: "#2a2e39" },
+    { label: "+5%", bg: "#135d47" },
+    { label: "+12%", bg: "#0d7c5f" },
+    { label: "+20%", bg: "#089981" },
+  ],
+} as const;
+
 export function TreemapHeatmap({
   items,
   height = 500,
@@ -144,7 +176,6 @@ export function TreemapHeatmap({
   colorScale = "day",
 }: TreemapHeatmapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const legend = [-STEPS[colorScale][3], -STEPS[colorScale][2], -STEPS[colorScale][1], 0, STEPS[colorScale][1], STEPS[colorScale][2], STEPS[colorScale][3]];
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: height });
   const [zoomedGroup, setZoomedGroup] = useState<string | null>(null);
   const [hovered, setHovered] = useState<{
@@ -232,39 +263,42 @@ export function TreemapHeatmap({
 
   if (items.length === 0) {
     return (
-      <div className="py-10 text-center text-xs text-soft">{emptyText}</div>
+      <div className="py-10 text-center text-xs text-slate-500">{emptyText}</div>
     );
   }
 
   return (
     <div className="space-y-2">
       {/* Top bar: breadcrumb when zoomed + color legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           {zoomedGroup ? (
             <button
               type="button"
               onClick={() => setZoomedGroup(null)}
-              className="inline-flex items-center gap-1 rounded-md bg-raised px-2 py-1 font-medium"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 font-medium text-slate-200 transition hover:bg-slate-700"
             >
               <ArrowLeft className="h-3 w-3" />
               All Groups
-              <span className="text-soft">/ {zoomedGroup}</span>
+              <span className="text-slate-400">/ {zoomedGroup}</span>
             </button>
           ) : (
-            <span className="text-soft">
+            <span className="text-slate-400">
               {showGroupHeaders
-                ? "Click a group name to zoom in"
-                : hintText ?? "Hover or tap a tile for details"}
+                ? "Click a group header to zoom in · Hover any tile for details"
+                : hintText ?? "Sized by value · Colored by % change"}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1" aria-hidden>
-          {legend.map((pct) => (
-            <div key={pct} className="flex flex-col items-center gap-0.5">
-              <span className="h-2.5 w-7 rounded-[3px]" style={{ backgroundColor: tileColor(pct, colorScale) }} />
-              <span className="text-xs text-soft">{formatPct(pct, 0)}</span>
+        <div className="flex items-center gap-1">
+          {LEGEND_STEPS_BY_SCALE[colorScale].map((step) => (
+            <div key={step.label} className="flex flex-col items-center gap-0.5">
+              <span
+                className="h-2.5 w-6 rounded-[2px]"
+                style={{ backgroundColor: step.bg }}
+              />
+              <span className="text-xs text-slate-400">{step.label}</span>
             </div>
           ))}
         </div>
@@ -274,7 +308,7 @@ export function TreemapHeatmap({
       <div
         ref={containerRef}
         style={{ height: `${height}px` }}
-        className="relative w-full overflow-hidden rounded-xl bg-card select-none"
+        className="relative w-full overflow-hidden rounded-lg border border-slate-800 bg-[#0b0e14] select-none"
         onMouseLeave={() => setHovered(null)}
       >
         {/* Group frames & headers */}
@@ -287,16 +321,16 @@ export function TreemapHeatmap({
               width: `${gb.rect.w}px`,
               height: `${gb.rect.h}px`,
             }}
-            className="pointer-events-none absolute border border-card bg-card"
+            className="pointer-events-none absolute border border-[#0b0e14] bg-[#111621]"
           >
             {gb.headerH > 0 && (
               <button
                 type="button"
                 onClick={() => setZoomedGroup(gb.name)}
-                className="pointer-events-auto flex h-[22px] w-full items-center gap-0.5 truncate bg-raised px-1.5 text-left text-xs font-semibold tracking-tight text-ink transition hover:underline"
+                className="pointer-events-auto flex h-[22px] w-full items-center gap-0.5 truncate bg-[#131722] px-1.5 text-left text-xs font-semibold tracking-tight text-slate-200 transition hover:bg-[#1e2433] hover:text-white"
               >
                 <span className="truncate">{gb.name}</span>
-                <ChevronRight className="h-3 w-3 shrink-0 text-soft" />
+                <ChevronRight className="h-3 w-3 shrink-0 text-slate-400" />
               </button>
             )}
           </div>
@@ -304,6 +338,7 @@ export function TreemapHeatmap({
 
         {/* Leaf tiles */}
         {layout.tiles.map(({ item, rect }) => {
+          const { bg, hoverBorder } = getTileColors(item.changePct, colorScale);
           const isHovered = hovered?.item.id === item.id;
           const minDim = Math.min(rect.w, rect.h);
 
@@ -319,6 +354,8 @@ export function TreemapHeatmap({
           );
           const pctFontPx = Math.max(9, Math.min(15, Math.floor(symbolFontPx * 0.78)));
 
+          const sign = item.changePct >= 0 ? "+" : "";
+
           return (
             <div
               key={item.id}
@@ -327,8 +364,8 @@ export function TreemapHeatmap({
                 top: `${rect.y}px`,
                 width: `${rect.w}px`,
                 height: `${rect.h}px`,
-                backgroundColor: tileColor(item.changePct, colorScale),
-                borderColor: isHovered ? "var(--color-ink)" : "var(--color-card)",
+                backgroundColor: bg,
+                borderColor: isHovered ? hoverBorder : "#0b0e14",
                 zIndex: isHovered ? 20 : 1,
               }}
               onMouseMove={(e) =>
@@ -343,7 +380,7 @@ export function TreemapHeatmap({
               {showSymbol && (
                 <div
                   style={{ fontSize: `${symbolFontPx}px`, lineHeight: 1.12 }}
-                  className="max-w-full truncate font-bold tracking-tight text-white"
+                  className="max-w-full truncate font-bold tracking-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
                 >
                   {item.label}
                 </div>
@@ -351,19 +388,19 @@ export function TreemapHeatmap({
               {showPct && (
                 <div
                   style={{ fontSize: `${pctFontPx}px`, lineHeight: 1.2 }}
-                  className="mt-0.5 max-w-full truncate font-semibold text-white"
+                  className="mt-0.5 max-w-full truncate font-semibold text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.4)]"
                 >
-                  {item.changePct > 0 ? "▲ " : item.changePct < 0 ? "▼ " : ""}
-                  {formatPct(item.changePct)}
+                  {sign}
+                  {item.changePct.toFixed(2)}%
                 </div>
               )}
               {showPrimary && (
-                <div className="mt-1 max-w-full truncate text-xs font-semibold text-white">
+                <div className="mt-1 max-w-full truncate text-xs font-semibold text-white/90">
                   {item.primaryText}
                 </div>
               )}
               {showSubtitle && (
-                <div className="mt-0.5 max-w-full truncate text-xs text-white">
+                <div className="mt-0.5 max-w-full truncate text-xs text-white/75">
                   {item.subtitle}
                 </div>
               )}
@@ -379,33 +416,34 @@ export function TreemapHeatmap({
             left: `${Math.min(window.innerWidth - 250, hovered.clientX + 14)}px`,
             top: `${Math.min(window.innerHeight - 190, hovered.clientY + 14)}px`,
           }}
-          className="pointer-events-none fixed z-50 w-56 rounded-xl bg-raised p-3 text-sm shadow-xl"
+          className="pointer-events-none fixed z-50 w-56 rounded-lg border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl backdrop-blur"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-soft/40 pb-1.5">
-            <span className="truncate font-bold">{hovered.item.label}</span>
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+            <span className="truncate font-bold text-white">{hovered.item.label}</span>
             <span
               className={`shrink-0 font-bold ${
-                hovered.item.changePct >= 0 ? "text-gain" : "text-loss"
+                hovered.item.changePct >= 0 ? "text-emerald-400" : "text-rose-400"
               }`}
             >
-              {formatPct(hovered.item.changePct)}
+              {hovered.item.changePct >= 0 ? "+" : ""}
+              {hovered.item.changePct.toFixed(2)}%
             </span>
           </div>
           {hovered.item.subtitle && (
-            <div className="mt-1 text-xs text-soft">{hovered.item.subtitle}</div>
+            <div className="mt-1 text-xs text-slate-400">{hovered.item.subtitle}</div>
           )}
           {hovered.item.tooltipRows && hovered.item.tooltipRows.length > 0 && (
             <div className="mt-2 space-y-1">
               {hovered.item.tooltipRows.map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-soft">{row.label}</span>
+                  <span className="text-slate-400">{row.label}</span>
                   <span
                     className={`font-medium ${
                       row.tone === "pos"
-                        ? "text-gain"
+                        ? "text-emerald-400"
                         : row.tone === "neg"
-                          ? "text-loss"
-                          : "text-ink"
+                          ? "text-rose-400"
+                          : "text-slate-200"
                     }`}
                   >
                     {row.value}
