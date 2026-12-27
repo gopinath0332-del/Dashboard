@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PositionItem } from "../types";
-import { holdingLabel, pickTopMovers, stopDistancePct } from "./positions.ts";
+import { holdingLabel, pickTopMovers, stopDistanceLabel, stopDistancePct } from "./positions.ts";
 
 const pos = (symbol: string, total_pnl: number, pnl_pct: number) =>
   ({ symbol, total_pnl, pnl_pct }) as PositionItem;
@@ -46,4 +46,13 @@ test("holding label", () => {
   assert.equal(held(12), "12 days");
   assert.equal(held(1, true), "1+ days");
   assert.equal(held(null), null);
+});
+
+test("stopDistanceLabel says a crossed trailing stop still waits for the candle close", () => {
+  const label = (side: string, stop_loss_trailing: boolean, distPct: number) =>
+    stopDistanceLabel({ side, stop_loss_trailing } as PositionItem, distPct);
+  assert.equal(label("LONG", true, 2.46), "2.5% away");
+  assert.equal(label("LONG", true, 0), "Below stop · exits only if candle closes here");
+  assert.equal(label("SHORT", true, -1), "Above stop · exits only if candle closes here");
+  assert.equal(label("LONG", false, -1), "Stop crossed");
 });

@@ -28,6 +28,13 @@ export function stopDistancePct(pos: PositionItem): number | null {
   return (gap / pos.ltp) * 100;
 }
 
+/** The bot checks its trailing stop only at candle close, so a live price past it is not an exit yet. */
+export function stopDistanceLabel(pos: PositionItem, distPct: number): string {
+  if (distPct > 0) return `${distPct.toFixed(1)}% away`;
+  if (!pos.stop_loss_trailing) return "Stop crossed";
+  return `${pos.side === "LONG" ? "Below" : "Above"} stop · exits only if candle closes here`;
+}
+
 /** "Today", "1 day", "12 days"; a "+" means at least that long. Null when the entry date is unknown. */
 export function holdingLabel(pos: PositionItem): string | null {
   if (pos.holding_days == null) return null;

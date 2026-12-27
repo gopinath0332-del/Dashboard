@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
-import { holdingLabel, pickTopMovers, stopDistancePct } from "../utils/positions";
+import { holdingLabel, pickTopMovers, stopDistanceLabel, stopDistancePct } from "../utils/positions";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
@@ -33,7 +33,7 @@ function StopLossInfo({ pos }: { pos: PositionItem }) {
           )}
         </span>
         <span className={`font-semibold ${distPct > 0 ? "text-slate-200" : "text-rose-400"}`}>
-          {distPct > 0 ? `${distPct.toFixed(1)}% away` : "Stop crossed"}
+          {stopDistanceLabel(pos, distPct)}
         </span>
       </div>
       {/* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */}
