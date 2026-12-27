@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { LayoutGrid, Table2 } from "lucide-react";
 import type { HoldingItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
+import { groupBySector, sumHoldings } from "../utils/holdings";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 type HeatmapSizeBy = "CURRENT" | "INVESTED" | "DAY_PNL" | "OVERALL_PNL";
 type HeatmapColorBy = "OVERALL" | "DAY";
-type HeatmapGroupBy = "NONE" | "EXCHANGE";
+type HeatmapGroupBy = "NONE" | "SECTOR" | "EXCHANGE";
 
 const SIZE_BY_LABELS: Record<HeatmapSizeBy, string> = {
   CURRENT: "Current Value",
@@ -20,28 +21,51 @@ const COLOR_BY_LABELS: Record<HeatmapColorBy, string> = {
   DAY: "Day %",
 };
 
+const pctText = (pct: number) => `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+
+/** The value columns shared by stock, sector and total rows. */
+function ValueCells({ totals }: { totals: ReturnType<typeof sumHoldings> }) {
+  return (
+    <>
+      <td className="border-l border-slate-800 px-3 py-2.5 text-right">
+        {formatCurrency(totals.invested, "INR")}
+      </td>
+      <td className="px-3 py-2.5 text-right">{formatCurrency(totals.current, "INR")}</td>
+      <td className={`bg-slate-800/30 px-3 py-2.5 text-right ${pnlColorClass(totals.pnl)}`}>
+        {formatCurrency(totals.pnl, "INR", true)}
+      </td>
+      <td className={`px-3 py-2.5 text-right ${pnlColorClass(totals.pnl)}`}>
+        {pctText(totals.pnlPct)}
+      </td>
+      <td className={`px-3 py-2.5 text-right ${pnlColorClass(totals.dayPnl)}`}>
+        {formatCurrency(totals.dayPnl, "INR", true)}
+      </td>
+      <td className={`px-3 py-2.5 text-right ${pnlColorClass(totals.dayPnl)}`}>
+        {pctText(totals.dayPct)}
+      </td>
+    </>
+  );
+}
+
 interface Props {
   holdings: HoldingItem[];
 }
 
 export function HoldingsTable({ holdings }: Props) {
-  const [viewMode, setViewMode] = useState<"HEATMAP" | "TABLE">("HEATMAP");
-  const [sizeBy, setSizeBy] = useState<HeatmapSizeBy>("OVERALL_PNL");
+  const [viewMode, setViewMode] = useState<"HEATMAP" | "TABLE">("TABLE");
+  const [sizeBy, setSizeBy] = useState<HeatmapSizeBy>("CURRENT");
   const [colorBy, setColorBy] = useState<HeatmapColorBy>("OVERALL");
-  const [groupBy, setGroupBy] = useState<HeatmapGroupBy>("NONE");
+  const [groupBy, setGroupBy] = useState<HeatmapGroupBy>("SECTOR");
 
-  const totalInvested = holdings.reduce((acc, h) => acc + h.invested_value, 0);
-  const totalCurrent = holdings.reduce((acc, h) => acc + h.current_value, 0);
-  const totalDayPnl = holdings.reduce((acc, h) => acc + h.day_pnl, 0);
-  const totalOverallPnl = holdings.reduce((acc, h) => acc + h.overall_pnl, 0);
+  const totals = sumHoldings(holdings);
+  const totalCurrent = totals.current;
 
   const treemapItems = useMemo<TreemapItem[]>(
     () =>
       holdings.map((h) => {
         const weightPct =
           totalCurrent > 0 ? ((h.current_value / totalCurrent) * 100).toFixed(1) : "0.0";
-        const prevValue = h.current_value - h.day_pnl;
-        const dayPct = prevValue > 0 ? (h.day_pnl / prevValue) * 100 : 0;
+        const { dayPct } = sumHoldings([h]);
 
         let tileValue = h.current_value;
         if (sizeBy === "INVESTED") tileValue = h.invested_value;
@@ -57,12 +81,18 @@ export function HoldingsTable({ holdings }: Props) {
         return {
           id: `${h.exchange}-${h.symbol}`,
           label: h.symbol,
-          group: groupBy === "EXCHANGE" ? h.exchange || "Holdings" : "All Holdings",
+          group:
+            groupBy === "SECTOR"
+              ? h.sector
+              : groupBy === "EXCHANGE"
+                ? h.exchange || "Holdings"
+                : "All Holdings",
           value: Math.max(tileValue, 1),
           changePct: activeChangePct,
           primaryText: `${activePnlText} · ${weightPct}% wt`,
           subtitle: `${h.quantity} qty · LTP ${formatCurrency(h.ltp, "INR")}`,
           tooltipRows: [
+            { label: "Sector", value: h.sector },
             { label: "Exchange", value: h.exchange },
             { label: "Weight", value: `${weightPct}%` },
             { label: "Qty / Avg", value: `${h.quantity} · ${formatCurrency(h.average_price, "INR")}` },
@@ -99,7 +129,7 @@ export function HoldingsTable({ holdings }: Props) {
             <div className="mt-1 flex flex-wrap gap-4 text-xs text-slate-400">
               <span>
                 Invested:{" "}
-                <strong className="text-slate-200">{formatCurrency(totalInvested, "INR")}</strong>
+                <strong className="text-slate-200">{formatCurrency(totals.invested, "INR")}</strong>
               </span>
               <span>
                 Current:{" "}
@@ -107,14 +137,14 @@ export function HoldingsTable({ holdings }: Props) {
               </span>
               <span>
                 Day PnL:{" "}
-                <strong className={pnlColorClass(totalDayPnl)}>
-                  {formatCurrency(totalDayPnl, "INR", true)}
+                <strong className={pnlColorClass(totals.dayPnl)}>
+                  {formatCurrency(totals.dayPnl, "INR", true)}
                 </strong>
               </span>
               <span>
                 Overall PnL:{" "}
-                <strong className={pnlColorClass(totalOverallPnl)}>
-                  {formatCurrency(totalOverallPnl, "INR", true)}
+                <strong className={pnlColorClass(totals.pnl)}>
+                  {formatCurrency(totals.pnl, "INR", true)}
                 </strong>
               </span>
             </div>
@@ -211,6 +241,7 @@ export function HoldingsTable({ holdings }: Props) {
                 {(
                   [
                     ["NONE", "All"],
+                    ["SECTOR", "Sector"],
                     ["EXCHANGE", "Exchange"],
                   ] as const
                 ).map(([opt, label]) => (
@@ -241,52 +272,62 @@ export function HoldingsTable({ holdings }: Props) {
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full whitespace-nowrap text-left text-xs tabular-nums">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400">
-                <th className="pb-2 pr-3 font-medium">Symbol</th>
-                <th className="pb-2 pr-3 text-right font-medium">Qty</th>
-                <th className="pb-2 pr-3 text-right font-medium">Avg Price</th>
-                <th className="pb-2 pr-3 text-right font-medium">LTP</th>
-                <th className="pb-2 pr-3 text-right font-medium">Invested</th>
-                <th className="pb-2 pr-3 text-right font-medium">Current Value</th>
-                <th className="pb-2 pr-3 text-right font-medium">Day PnL</th>
-                <th className="pb-2 text-right font-medium">Overall PnL</th>
+                <th scope="col" className="px-3 py-2.5 font-medium">Instrument</th>
+                <th scope="col" className="border-l border-slate-800 px-3 py-2.5 text-right font-medium">Qty.</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Avg. cost</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">LTP</th>
+                <th scope="col" className="border-l border-slate-800 px-3 py-2.5 text-right font-medium">Invested</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Cur. val</th>
+                <th scope="col" className="bg-slate-800/30 px-3 py-2.5 text-right font-medium">P&amp;L</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Net chg.</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Day P&amp;L</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Day chg.</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {holdings.map((h) => (
-                <tr key={`${h.exchange}-${h.symbol}`} className="hover:bg-slate-800/30">
-                  <td className="py-2.5 pr-3">
-                    <div className="font-semibold text-white">{h.symbol}</div>
-                    <div className="text-xs text-slate-500">{h.exchange}</div>
-                  </td>
-                  <td className="py-2.5 pr-3 text-right text-slate-200">{h.quantity}</td>
-                  <td className="py-2.5 pr-3 text-right text-slate-300">
-                    {formatCurrency(h.average_price, "INR")}
-                  </td>
-                  <td className="py-2.5 pr-3 text-right text-slate-200">
-                    {formatCurrency(h.ltp, "INR")}
-                  </td>
-                  <td className="py-2.5 pr-3 text-right text-slate-300">
-                    {formatCurrency(h.invested_value, "INR")}
-                  </td>
-                  <td className="py-2.5 pr-3 text-right font-medium text-white">
-                    {formatCurrency(h.current_value, "INR")}
-                  </td>
-                  <td className={`py-2.5 pr-3 text-right font-medium ${pnlColorClass(h.day_pnl)}`}>
-                    {formatCurrency(h.day_pnl, "INR", true)}
-                  </td>
-                  <td className={`py-2.5 text-right font-semibold ${pnlColorClass(h.overall_pnl)}`}>
-                    <div>{formatCurrency(h.overall_pnl, "INR", true)}</div>
-                    <div className="text-xs font-normal opacity-80">
-                      {h.pnl_pct >= 0 ? "+" : ""}
-                      {h.pnl_pct.toFixed(2)}%
-                    </div>
-                  </td>
-                </tr>
+            <tbody className="divide-y divide-slate-800/70 text-slate-200">
+              {groupBySector(holdings).map((group) => (
+                <Fragment key={group.sector}>
+                  <tr className="bg-slate-800/50 font-semibold">
+                    <th scope="rowgroup" colSpan={4} className="px-3 py-2.5 font-semibold text-white">
+                      {group.sector}{" "}
+                      <span className="ml-1 font-normal text-slate-400">({group.items.length})</span>
+                    </th>
+                    <ValueCells totals={group.totals} />
+                  </tr>
+                  {group.items.map((h) => (
+                    <tr key={`${h.exchange}-${h.symbol}`} className="hover:bg-slate-800/30">
+                      <td className="py-2.5 pl-6 pr-3 font-medium text-white">
+                        {h.symbol}
+                        <span className="ml-1.5 font-normal text-slate-500">{h.exchange}</span>
+                      </td>
+                      <td className="border-l border-slate-800 px-3 py-2.5 text-right">
+                        {h.t1_quantity > 0 && (
+                          <span
+                            title="Bought, not yet settled in demat"
+                            className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 text-slate-400"
+                          >
+                            T1: {h.t1_quantity}
+                          </span>
+                        )}
+                        {h.quantity - h.t1_quantity}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">{formatCurrency(h.average_price, "INR")}</td>
+                      <td className="px-3 py-2.5 text-right">{formatCurrency(h.ltp, "INR")}</td>
+                      <ValueCells totals={sumHoldings([h])} />
+                    </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-700 font-semibold text-white">
+                <th scope="row" colSpan={4} className="px-3 py-2.5 text-right font-semibold">Total</th>
+                <ValueCells totals={totals} />
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}

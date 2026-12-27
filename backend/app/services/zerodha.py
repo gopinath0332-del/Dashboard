@@ -19,6 +19,7 @@ from app.models import (
     OrderItem,
     PositionItem,
 )
+from app.services.sectors import sector_for
 
 _OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
 logger = logging.getLogger("dashboard.zerodha")
@@ -440,7 +441,8 @@ def _fetch_zerodha_sync() -> tuple[
 
     holdings: list[HoldingItem] = []
     for h in raw_holdings or []:
-        qty = float(h.get("quantity", 0) or 0) + float(h.get("t1_quantity", 0) or 0)
+        t1_qty = float(h.get("t1_quantity", 0) or 0)
+        qty = float(h.get("quantity", 0) or 0) + t1_qty
         if qty <= 0:
             continue
         avg_price = float(h.get("average_price", 0) or 0)
@@ -463,6 +465,8 @@ def _fetch_zerodha_sync() -> tuple[
                 day_pnl=round(day_pnl, 2),
                 overall_pnl=round(overall_pnl, 2),
                 pnl_pct=round(pnl_pct, 2),
+                t1_quantity=t1_qty,
+                sector=sector_for(str(h.get("tradingsymbol", "")), str(h.get("isin", ""))),
             )
         )
 

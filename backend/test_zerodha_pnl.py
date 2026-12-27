@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from app.services import zerodha
+from app.services.sectors import sector_for
 
 
 def position(symbol: str, qty: int, realised: float, unrealised: float) -> dict:
@@ -115,6 +116,31 @@ class EntryDate(unittest.TestCase):
         self.assertEqual(days(1, 0), 2)
         self.assertEqual(days(-1, 1), 2)  # reversed today
         self.assertIsNone(days(1, 1))  # carried
+
+
+class Holdings(unittest.TestCase):
+    def test_unsettled_shares_count_in_quantity(self):
+        kite = MagicMock()
+        kite.positions.return_value = {"net": []}
+        kite.holdings.return_value = [{"tradingsymbol": "TCS", "exchange": "NSE", "quantity": 3, "t1_quantity": 2,
+                                       "average_price": 100.0, "last_price": 110.0, "pnl": 50.0, "day_change": 1.0}]
+        kite.orders.return_value = []
+        kite.margins.return_value = {}
+        with patch.object(zerodha, "KiteConnect", return_value=kite), \
+             patch.object(zerodha, "resolve_zerodha_credentials", return_value=("k", "t")), \
+             patch.object(zerodha, "_fetch_quotes", return_value=[]):
+            result = zerodha._fetch_zerodha_sync()
+        [holding] = next(r for r in result if isinstance(r, list) and r)
+        self.assertEqual((holding.quantity, holding.t1_quantity, holding.invested_value), (5, 2, 500))
+        self.assertEqual(holding.sector, "Information Technology")
+
+
+class Sector(unittest.TestCase):
+    def test_isin_then_symbol_then_other(self):
+        self.assertEqual(sector_for("RENAMED", "INE466L01038"), "Financial Services")
+        self.assertEqual(sector_for("TCS", "INE000000000"), "Information Technology")  # ISIN changed by a split
+        self.assertEqual(sector_for("RELIANCE"), "Oil, Gas & Consumable Fuels")
+        self.assertEqual(sector_for("GOLDBEES"), "Other")
 
 
 if __name__ == "__main__":

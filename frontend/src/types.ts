@@ -99,6 +99,8 @@ export interface HoldingItem {
   day_pnl: number;
   overall_pnl: number;
   pnl_pct: number;
+  sector: string;
+  t1_quantity: number;
 }
 
 export interface OrderItem {

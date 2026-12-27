@@ -18,8 +18,51 @@ from app.models import (
     SegmentPnlItem,
     SystemHealth,
 )
+from app.services.sectors import sector_for
 
 IST = timezone(timedelta(hours=5, minutes=30))
+
+
+# symbol, qty, average price, ltp, day change per share
+_MOCK_HOLDINGS = [
+    ("TCS", 15, 3890.0, 4125.0, 28.0),
+    ("INFY", 20, 1510.0, 1498.0, -9.5),
+    ("HDFCBANK", 40, 1640.0, 1712.5, 7.75),
+    ("ICICIBANK", 30, 1180.0, 1342.0, 12.0),
+    ("SBIN", 50, 815.0, 822.0, -4.0),
+    ("BAJFINANCE", 25, 905.0, 1010.0, 6.0),
+    ("SUNPHARMA", 18, 1720.0, 1655.0, -11.0),
+    ("CIPLA", 20, 1490.0, 1512.0, 3.0),
+    ("BEL", 120, 285.0, 402.0, 5.5),
+    ("SIEMENS", 6, 3350.0, 3120.0, -42.0),
+    ("MARUTI", 3, 12400.0, 15850.0, 110.0),
+    ("M&M", 12, 3050.0, 3480.0, -15.0),
+    ("ITC", 100, 428.0, 405.0, -1.2),
+    ("TITAN", 10, 3420.0, 3610.0, 18.0),
+    ("TRENT", 8, 5450.0, 4280.0, -65.0),
+    ("RELIANCE", 25, 1390.0, 1465.0, 8.0),
+    ("TATASTEEL", 150, 152.0, 171.0, 1.4),
+    ("LT", 9, 3580.0, 3920.0, 21.0),
+    ("DLF", 30, 790.0, 742.0, -6.5),
+    ("GOLDBEES", 200, 68.0, 96.0, 0.6),
+]
+
+
+def _mock_holding(symbol: str, qty: int, avg: float, ltp: float, day_change: float) -> HoldingItem:
+    return HoldingItem(
+        symbol=symbol,
+        exchange="NSE",
+        quantity=qty,
+        average_price=avg,
+        ltp=ltp,
+        invested_value=round(avg * qty, 2),
+        current_value=round(ltp * qty, 2),
+        day_pnl=round(day_change * qty, 2),
+        overall_pnl=round((ltp - avg) * qty, 2),
+        pnl_pct=round((ltp / avg - 1) * 100, 2),
+        sector=sector_for(symbol),
+        t1_quantity={"TCS": qty, "ITC": 40}.get(symbol, 0),  # one unsettled, one partly settled
+    )
 
 
 def build_mock_dashboard() -> DashboardResponse:
@@ -310,32 +353,7 @@ def build_mock_dashboard() -> DashboardResponse:
                        open=13150.00, high=13278.00, low=13121.00, prev_close=13133.00),
         ],
         positions=positions,
-        holdings=[
-            HoldingItem(
-                symbol="TCS",
-                exchange="NSE",
-                quantity=15,
-                average_price=3890.0,
-                ltp=4125.0,
-                invested_value=58350.0,
-                current_value=61875.0,
-                day_pnl=420.0,
-                overall_pnl=3525.0,
-                pnl_pct=6.04,
-            ),
-            HoldingItem(
-                symbol="HDFCBANK",
-                exchange="NSE",
-                quantity=40,
-                average_price=1640.0,
-                ltp=1712.5,
-                invested_value=65600.0,
-                current_value=68500.0,
-                day_pnl=310.0,
-                overall_pnl=2900.0,
-                pnl_pct=4.42,
-            ),
-        ],
+        holdings=[_mock_holding(*row) for row in _MOCK_HOLDINGS],
         orders=orders,
         segment_breakdown=[
             SegmentPnlItem(segment="MCX", exchange="Zerodha", currency="INR", pnl=5550.0, position_count=2),
