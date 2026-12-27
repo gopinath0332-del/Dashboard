@@ -59,6 +59,8 @@ class PositionItem(BaseModel):
     stop_loss_price: Optional[float] = None  # stop reached first: Delta's order or the bot's trailing stop
     stop_loss_trailing: bool = False
     stop_loss_pnl: Optional[float] = None  # PnL if the stop fills at its price, before fees/slippage
+    partial_exit_price: Optional[float] = None  # where the bot sells part of the position; None once done
+    partial_exit_done: bool = False
 
 
 class OrderItem(BaseModel):

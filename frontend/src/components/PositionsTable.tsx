@@ -2,7 +2,14 @@ import { useMemo, useState } from "react";
 import { Flame, LayoutGrid, Table2, TrendingDown, TrendingUp } from "lucide-react";
 import type { OrderItem, PositionItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
-import { holdingLabel, pickTopMovers, stopDistanceLabel, stopDistancePct } from "../utils/positions";
+import {
+  holdingLabel,
+  nearerExit,
+  partialDistancePct,
+  pickTopMovers,
+  stopDistanceLabel,
+  stopDistancePct,
+} from "../utils/positions";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
@@ -10,41 +17,91 @@ interface Props {
   orders?: OrderItem[];
 }
 
-function StopLossInfo({ pos }: { pos: PositionItem }) {
-  const distPct = stopDistancePct(pos);
-  if (!pos.stop_loss_price || distPct === null) {
-    return <span className="font-medium text-amber-400">No stop-loss found</span>;
-  }
+function ExitDistance({ label, nearer, crossed }: { label: string; nearer: boolean; crossed: boolean }) {
+  return (
+    <span
+      className={`font-semibold ${crossed ? "text-rose-400" : "text-slate-200"} ${
+        nearer ? "rounded bg-slate-700/70 px-1.5" : ""
+      }`}
+    >
+      {label}
+      {nearer && " · nearer"}
+    </span>
+  );
+}
+
+function ExitLevels({ pos }: { pos: PositionItem }) {
+  const stopPct = stopDistancePct(pos);
+  const partialPct = partialDistancePct(pos);
+  const nearer = nearerExit(pos);
+  const stopColor =
+    stopPct === null || stopPct < 2 ? "bg-rose-500" : stopPct < 5 ? "bg-amber-400" : "bg-emerald-500";
+  // Share of the stop-to-partial range already covered: 0 = at the stop, 100 = at the partial exit.
+  const stopGap = Math.max(0, stopPct ?? 0);
+  const partialGap = Math.max(0, partialPct ?? 0);
+  const progress = (stopGap / (stopGap + partialGap || 1)) * 100;
+
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
-        <span>
-          {pos.stop_loss_trailing ? "Trailing SL" : "SL"}:{" "}
-          <strong className="text-slate-200">
-            {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
-          </strong>
-          {pos.stop_loss_pnl != null && (
-            <span title="PnL if the stop fills at its price, before fees and slippage">
-              {" · at stop "}
-              <strong className={pnlColorClass(pos.stop_loss_pnl)}>
-                {formatCurrency(pos.stop_loss_pnl, pos.currency, true)}
-              </strong>
-            </span>
-          )}
-        </span>
-        <span className={`font-semibold ${distPct > 0 ? "text-slate-200" : "text-rose-400"}`}>
-          {stopDistanceLabel(pos, distPct)}
-        </span>
-      </div>
-      {/* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */}
-      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+      {!pos.stop_loss_price || stopPct === null ? (
+        <span className="font-medium text-amber-400">No stop-loss found</span>
+      ) : (
+        <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
+          <span>
+            {pos.stop_loss_trailing ? "Trailing SL" : "SL"}:{" "}
+            <strong className="text-slate-200">
+              {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
+            </strong>
+            {pos.stop_loss_pnl != null && (
+              <span title="PnL if the stop fills at its price, before fees and slippage">
+                {" · at stop "}
+                <strong className={pnlColorClass(pos.stop_loss_pnl)}>
+                  {formatCurrency(pos.stop_loss_pnl, pos.currency, true)}
+                </strong>
+              </span>
+            )}
+          </span>
+          <ExitDistance label={stopDistanceLabel(pos, stopPct)} nearer={nearer === "stop" && stopPct > 0} crossed={stopPct <= 0} />
+        </div>
+      )}
+      {pos.partial_exit_price && partialPct !== null && (
+        <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
+          <span title="The bot sells part of the position as soon as the live price reaches this">
+            Partial:{" "}
+            <strong className="text-slate-200">
+              {formatCurrency(pos.partial_exit_price, pos.currency, false, true)}
+            </strong>
+          </span>
+          <ExitDistance
+            label={partialPct > 0 ? `${partialPct.toFixed(1)}% away` : "Target reached"}
+            nearer={nearer === "partial" && partialPct > 0}
+            crossed={false}
+          />
+        </div>
+      )}
+      {pos.partial_exit_done && <div className="text-emerald-400">Partial exit done</div>}
+      {nearer ? (
+        /* Left end = stop, right end = partial exit, dot = price now */
         <div
-          className={`h-full rounded-full ${
-            distPct < 2 ? "bg-rose-500" : distPct < 5 ? "bg-amber-400" : "bg-emerald-500"
-          }`}
-          style={{ width: `${Math.min(100, Math.max(0, distPct * 5))}%` }}
-        />
-      </div>
+          className="relative mx-1 h-1 rounded-full bg-linear-to-r from-rose-500/50 to-emerald-500/50"
+          title="Left end: stop-loss. Right end: partial exit. Dot: price now"
+        >
+          <div
+            className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${stopColor}`}
+            style={{ left: `${progress}%` }}
+          />
+        </div>
+      ) : (
+        stopPct !== null && (
+          /* Same scale on every position so bars compare: empty = stop hit, full = 20%+ away */
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full rounded-full ${stopColor}`}
+              style={{ width: `${Math.min(100, Math.max(0, stopPct * 5))}%` }}
+            />
+          </div>
+        )
+      )}
     </div>
   );
 }
@@ -134,7 +191,7 @@ function PositionCard({ pos }: { pos: PositionItem }) {
 
       {pos.exchange === "Delta" && (
         <div className="mt-2.5 border-t border-slate-800/60 pt-2 text-xs">
-          <StopLossInfo pos={pos} />
+          <ExitLevels pos={pos} />
         </div>
       )}
     </div>
@@ -229,7 +286,7 @@ function ExchangeSection({
                 <th className="pb-2 pr-2 text-right font-medium">Qty</th>
                 <th className="pb-2 pr-2 text-right font-medium">Invested</th>
                 <th className="pb-2 pr-2 text-right font-medium">Entry → LTP</th>
-                {showStopColumn && <th className="pb-2 pl-4 pr-2 font-medium">Stop-loss</th>}
+                {showStopColumn && <th className="pb-2 pl-4 pr-2 font-medium">Stop / partial exit</th>}
                 <th className="pb-2 text-right font-medium">PnL</th>
               </tr>
             </thead>
@@ -270,7 +327,7 @@ function ExchangeSection({
                     </td>
                     {showStopColumn && (
                       <td className="py-2.5 pl-4 pr-2">
-                        <StopLossInfo pos={pos} />
+                        <ExitLevels pos={pos} />
                       </td>
                     )}
                     <td className={`py-2.5 text-right font-semibold ${pnlColorClass(pos.total_pnl)}`}>

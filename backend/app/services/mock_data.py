@@ -123,6 +123,7 @@ def build_mock_dashboard() -> DashboardResponse:
             stop_loss_price=95300.0,
             stop_loss_trailing=True,
             stop_loss_pnl=-275.0,  # (95300 - 96400) x 0.25
+            partial_exit_price=98600.0,
         ),
         PositionItem(
             id="mock-delta-eth",

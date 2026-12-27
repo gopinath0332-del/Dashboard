@@ -28,6 +28,21 @@ export function stopDistancePct(pos: PositionItem): number | null {
   return (gap / pos.ltp) * 100;
 }
 
+/** How far (% of LTP) price must move in the position's favour to reach its partial exit; null when none is pending. */
+export function partialDistancePct(pos: PositionItem): number | null {
+  if (!pos.partial_exit_price || pos.partial_exit_done || pos.ltp <= 0) return null;
+  const gap = pos.side === "LONG" ? pos.partial_exit_price - pos.ltp : pos.ltp - pos.partial_exit_price;
+  return (gap / pos.ltp) * 100;
+}
+
+/** Which exit price is closer to; null unless both are pending. A tie goes to the stop, the one that costs money. */
+export function nearerExit(pos: PositionItem): "stop" | "partial" | null {
+  const stop = stopDistancePct(pos);
+  const partial = partialDistancePct(pos);
+  if (stop === null || partial === null) return null;
+  return partial < stop ? "partial" : "stop";
+}
+
 /** The bot checks its trailing stop only at candle close, so a live price past it is not an exit yet. */
 export function stopDistanceLabel(pos: PositionItem, distPct: number): string {
   if (distPct > 0) return `${distPct.toFixed(1)}% away`;

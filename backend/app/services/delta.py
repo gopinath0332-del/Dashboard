@@ -190,20 +190,24 @@ async def _opened_dates(
     return out
 
 
-def _bot_trailing_stop(state_dir: Path, symbol: str, size: float) -> Optional[float]:
-    """Trailing stop the bot tracks itself (never sent to Delta), from the state file it rewrites every 10 min."""
+def _bot_levels(state_dir: Path, symbol: str, size: float) -> tuple[Optional[float], Optional[float], bool]:
+    """(trailing stop, partial-exit price, partial exit done) the bot tracks itself (never sent to Delta),
+    from the state file it rewrites every 10 min."""
     for path in state_dir.glob(f"{symbol}_*_state.json"):
         try:
-            # A stale file means the bot is not running, so nothing is enforcing that stop.
+            # A stale file means the bot is not running, so nothing is enforcing those levels.
             if time.time() - path.stat().st_mtime > 1800:
                 continue
             state = json.loads(path.read_text(encoding="utf-8"))
             level = float(state.get("trailing_stop_level") or 0)
-            if level > 0 and float(state.get("current_position") or 0) * size > 0:
-                return level
+            done = bool(state.get("partial_exit_done"))
+            # shortcut: the bot saves tp_level even with enable_partial_tp off; read that setting if it is ever disabled.
+            partial = 0.0 if done else float(state.get("tp_level") or 0)
+            if (level > 0 or partial > 0) and float(state.get("current_position") or 0) * size > 0:
+                return level or None, partial or None, done
         except (OSError, ValueError, TypeError, AttributeError) as exc:  # e.g. read while the bot is writing
             logger.warning("Could not read bot state for %s: %s", symbol, exc)
-    return None
+    return None, None, False
 
 
 def _find_stop(
@@ -310,7 +314,9 @@ async def fetch_delta_data() -> tuple[
         pnl_pct = (display_pnl / margin * 100.0) if margin > 0 else 0.0
         symbol = str(pos.get("product_symbol", ""))
         state_dir = resolve_delta_state_dir()
-        bot_stop = _bot_trailing_stop(state_dir, symbol, size) if state_dir else None
+        bot_stop, partial_price, partial_done = (
+            _bot_levels(state_dir, symbol, size) if state_dir else (None, None, False)
+        )
         stop_price, trailing = _find_stop(list(raw_orders.values()), symbol, size, bot_stop)
         contract_value = specs.get(pos.get("product_id"), (0.0, 0.0))[0]
         # shortcut: linear contracts only (Delta India / USDT-settled); inverse contracts would need 1/price.
@@ -342,6 +348,8 @@ async def fetch_delta_data() -> tuple[
                 stop_loss_price=stop_price,
                 stop_loss_trailing=trailing,
                 stop_loss_pnl=stop_pnl,
+                partial_exit_price=partial_price,
+                partial_exit_done=partial_done,
             )
         )
 

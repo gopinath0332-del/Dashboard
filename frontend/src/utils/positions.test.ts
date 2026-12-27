@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PositionItem } from "../types";
-import { holdingLabel, pickTopMovers, stopDistanceLabel, stopDistancePct } from "./positions.ts";
+import { holdingLabel, nearerExit, partialDistancePct, pickTopMovers, stopDistanceLabel, stopDistancePct } from "./positions.ts";
 
 const pos = (symbol: string, total_pnl: number, pnl_pct: number) =>
   ({ symbol, total_pnl, pnl_pct }) as PositionItem;
@@ -36,6 +36,27 @@ test("stop distance is measured against the position's side", () => {
   assert.equal(at("SHORT", 105), 5);
   assert.equal(at("LONG", 102), -2); // already crossed
   assert.equal(at("LONG", null), null);
+});
+
+test("partial exit distance is measured in the position's favour", () => {
+  const at = (side: string, partial_exit_price: number | null, partial_exit_done = false) =>
+    partialDistancePct({ side, ltp: 100, partial_exit_price, partial_exit_done } as PositionItem);
+  assert.equal(at("LONG", 105), 5);
+  assert.equal(at("SHORT", 95), 5);
+  assert.equal(at("LONG", 99), -1); // already reached
+  assert.equal(at("LONG", 105, true), null);
+  assert.equal(at("LONG", null), null);
+});
+
+test("nearerExit compares stop and partial exit", () => {
+  const at = (side: string, stop_loss_price: number | null, partial_exit_price: number | null) =>
+    nearerExit({ side, ltp: 100, stop_loss_price, partial_exit_price } as PositionItem);
+  assert.equal(at("LONG", 96, 103), "partial");
+  assert.equal(at("SHORT", 102, 90), "stop");
+  assert.equal(at("LONG", 95, 105), "stop"); // tie
+  assert.equal(at("LONG", 101, 105), "stop"); // stop crossed, waiting for candle close
+  assert.equal(at("LONG", 95, null), null);
+  assert.equal(at("LONG", null, 105), null);
 });
 
 test("holding label", () => {

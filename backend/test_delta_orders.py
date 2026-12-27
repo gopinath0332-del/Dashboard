@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from app.config import resolve_delta_state_dir, settings
-from app.services.delta import _bot_trailing_stop, _find_stop, _opened_on, _to_order
+from app.services.delta import _bot_levels, _find_stop, _opened_on, _to_order
 
 
 class ToOrder(unittest.TestCase):
@@ -57,16 +57,22 @@ class FindStop(unittest.TestCase):
         self.assertEqual(_find_stop([{**sl, "side": "buy"}], "WLDUSD", -10, 0.18), (0.18, True))
 
     def test_reads_bot_state_file(self):
+        none = (None, None, False)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "WLDUSD_donchian_channel_state.json"
+            state = {"current_position": 1, "trailing_stop_level": 0.21, "tp_level": 0.3, "partial_exit_done": False}
+            path.write_text(json.dumps(state))
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", 10), (0.21, 0.3, False))
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", -10), none)  # state is for the other side
+            self.assertEqual(_bot_levels(Path(tmp), "HUSD", 10), none)
+            path.write_text(json.dumps({**state, "partial_exit_done": True}))
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", 10), (0.21, None, True))
             path.write_text(json.dumps({"current_position": 1, "trailing_stop_level": 0.21}))
-            self.assertEqual(_bot_trailing_stop(Path(tmp), "WLDUSD", 10), 0.21)
-            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", -10))  # state is for the other side
-            self.assertIsNone(_bot_trailing_stop(Path(tmp), "HUSD", 10))
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", 10), (0.21, None, False))  # no partial exit
             os.utime(path, (0, 0))
-            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))  # bot stopped updating
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", 10), none)  # bot stopped updating
             path.write_text('{"current_pos')  # caught mid-write
-            self.assertIsNone(_bot_trailing_stop(Path(tmp), "WLDUSD", 10))
+            self.assertEqual(_bot_levels(Path(tmp), "WLDUSD", 10), none)
 
 
 class StateDir(unittest.TestCase):

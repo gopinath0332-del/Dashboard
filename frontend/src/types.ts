@@ -84,6 +84,8 @@ export interface PositionItem {
   stop_loss_price?: number | null; // stop reached first: Delta's order or the bot's trailing stop
   stop_loss_trailing?: boolean;
   stop_loss_pnl?: number | null; // PnL if the stop fills at its price, before fees/slippage
+  partial_exit_price?: number | null; // where the bot sells part of the position; null once done
+  partial_exit_done?: boolean;
 }
 
 export interface HoldingItem {
