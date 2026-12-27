@@ -72,8 +72,9 @@ test("holding label", () => {
 test("stopDistanceLabel says a crossed trailing stop still waits for the candle close", () => {
   const label = (side: string, stop_loss_trailing: boolean, distPct: number) =>
     stopDistanceLabel({ side, stop_loss_trailing } as PositionItem, distPct);
-  assert.equal(label("LONG", true, 2.46), "2.5% away");
-  assert.equal(label("LONG", true, 0), "Below stop · exits only if candle closes here");
-  assert.equal(label("SHORT", true, -1), "Above stop · exits only if candle closes here");
-  assert.equal(label("LONG", false, -1), "Stop crossed");
+  assert.equal(label("LONG", true, 2.46), "TSL 2.5%");
+  assert.equal(label("SHORT", false, 2.7), "SL 2.7%");
+  assert.equal(label("LONG", true, 0), "Below TSL, awaiting close");
+  assert.equal(label("SHORT", true, -1), "Above TSL, awaiting close");
+  assert.equal(label("LONG", false, -1), "SL crossed");
 });

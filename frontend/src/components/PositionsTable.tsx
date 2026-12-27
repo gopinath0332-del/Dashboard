@@ -17,19 +17,6 @@ interface Props {
   orders?: OrderItem[];
 }
 
-function ExitDistance({ label, nearer, crossed }: { label: string; nearer: boolean; crossed: boolean }) {
-  return (
-    <span
-      className={`font-semibold ${crossed ? "text-rose-400" : "text-slate-200"} ${
-        nearer ? "rounded bg-slate-700/70 px-1.5" : ""
-      }`}
-    >
-      {label}
-      {nearer && " · nearer"}
-    </span>
-  );
-}
-
 function ExitLevels({ pos }: { pos: PositionItem }) {
   const stopPct = stopDistancePct(pos);
   const partialPct = partialDistancePct(pos);
@@ -40,46 +27,32 @@ function ExitLevels({ pos }: { pos: PositionItem }) {
   const stopGap = Math.max(0, stopPct ?? 0);
   const partialGap = Math.max(0, partialPct ?? 0);
   const progress = (stopGap / (stopGap + partialGap || 1)) * 100;
+  const emphasis = (dimmed: boolean) => (dimmed ? "text-slate-500" : "font-semibold text-slate-100");
 
   return (
-    <div className="space-y-1">
-      {!pos.stop_loss_price || stopPct === null ? (
-        <span className="font-medium text-amber-400">No stop-loss found</span>
-      ) : (
-        <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
-          <span>
-            {pos.stop_loss_trailing ? "Trailing SL" : "SL"}:{" "}
-            <strong className="text-slate-200">
-              {formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
-            </strong>
-            {pos.stop_loss_pnl != null && (
-              <span title="PnL if the stop fills at its price, before fees and slippage">
-                {" · at stop "}
-                <strong className={pnlColorClass(pos.stop_loss_pnl)}>
-                  {formatCurrency(pos.stop_loss_pnl, pos.currency, true)}
-                </strong>
-              </span>
-            )}
+    <div className="space-y-1.5">
+      <div className="flex justify-between gap-x-3">
+        {stopPct === null ? (
+          <span className="font-medium text-amber-400">No stop-loss</span>
+        ) : (
+          <span
+            className={stopPct <= 0 ? "font-semibold text-rose-400" : emphasis(nearer === "partial")}
+            title={
+              pos.stop_loss_trailing
+                ? "Trailing stop-loss: the bot exits only when a candle closes past it"
+                : "Stop-loss"
+            }
+          >
+            {stopDistanceLabel(pos, stopPct)}
           </span>
-          <ExitDistance label={stopDistanceLabel(pos, stopPct)} nearer={nearer === "stop" && stopPct > 0} crossed={stopPct <= 0} />
-        </div>
-      )}
-      {pos.partial_exit_price && partialPct !== null && (
-        <div className="flex flex-wrap justify-between gap-x-2 text-slate-400">
-          <span title="The bot sells part of the position as soon as the live price reaches this">
-            Partial:{" "}
-            <strong className="text-slate-200">
-              {formatCurrency(pos.partial_exit_price, pos.currency, false, true)}
-            </strong>
+        )}
+        {partialPct !== null && (
+          <span className={`text-right ${emphasis(nearer === "stop")}`}>
+            {partialPct > 0 ? `Partial ${partialPct.toFixed(1)}%` : "Partial reached"}
           </span>
-          <ExitDistance
-            label={partialPct > 0 ? `${partialPct.toFixed(1)}% away` : "Target reached"}
-            nearer={nearer === "partial" && partialPct > 0}
-            crossed={false}
-          />
-        </div>
-      )}
-      {pos.partial_exit_done && <div className="text-emerald-400">Partial exit done</div>}
+        )}
+        {pos.partial_exit_done && <span className="text-right text-emerald-400">Partial done</span>}
+      </div>
       {nearer ? (
         /* Left end = stop, right end = partial exit, dot = price now */
         <div
@@ -102,6 +75,22 @@ function ExitLevels({ pos }: { pos: PositionItem }) {
           </div>
         )
       )}
+      <div className="flex justify-between gap-x-3 text-slate-500">
+        <span>
+          {pos.stop_loss_price && stopPct !== null && formatCurrency(pos.stop_loss_price, pos.currency, false, true)}
+          {pos.stop_loss_pnl != null && (
+            <span title="PnL if the stop fills at its price, before fees and slippage">
+              {" "}
+              ({formatCurrency(pos.stop_loss_pnl, pos.currency, true)})
+            </span>
+          )}
+        </span>
+        {pos.partial_exit_price && partialPct !== null && (
+          <span title="The bot sells part of the position as soon as the live price reaches this">
+            {formatCurrency(pos.partial_exit_price, pos.currency, false, true)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

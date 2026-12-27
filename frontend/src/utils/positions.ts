@@ -45,9 +45,9 @@ export function nearerExit(pos: PositionItem): "stop" | "partial" | null {
 
 /** The bot checks its trailing stop only at candle close, so a live price past it is not an exit yet. */
 export function stopDistanceLabel(pos: PositionItem, distPct: number): string {
-  if (distPct > 0) return `${distPct.toFixed(1)}% away`;
-  if (!pos.stop_loss_trailing) return "Stop crossed";
-  return `${pos.side === "LONG" ? "Below" : "Above"} stop · exits only if candle closes here`;
+  if (distPct > 0) return `${pos.stop_loss_trailing ? "TSL" : "SL"} ${distPct.toFixed(1)}%`;
+  if (!pos.stop_loss_trailing) return "SL crossed";
+  return `${pos.side === "LONG" ? "Below" : "Above"} TSL, awaiting close`;
 }
 
 /** "Today", "1 day", "12 days"; a "+" means at least that long. Null when the entry date is unknown. */
