@@ -10,6 +10,7 @@ import {
   stopDistanceLabel,
   stopDistancePct,
 } from "../utils/positions";
+import { STICKY_COL } from "../utils/tableStyles";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 interface Props {
@@ -270,7 +271,7 @@ function ExchangeSection({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400">
-                <th className="pb-2 pr-2 font-medium">Symbol</th>
+                <th className={`${STICKY_COL} pb-2 pr-2 font-medium`}>Symbol</th>
                 <th className="pb-2 pr-2 font-medium">Side</th>
                 <th className="pb-2 pr-2 text-right font-medium">Qty</th>
                 <th className="pb-2 pr-2 text-right font-medium">Invested</th>
@@ -286,8 +287,8 @@ function ExchangeSection({
                     ? pos.notional_value
                     : Math.abs(pos.quantity) * pos.entry_price;
                 return (
-                  <tr key={pos.id} className="hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-2">
+                  <tr key={pos.id} className="group hover:bg-slate-800/30">
+                    <td className={`${STICKY_COL} from-slate-800/30 to-slate-800/30 py-2.5 pr-2 group-hover:bg-linear-to-r`}>
                       <div className="font-semibold text-white">{pos.symbol}</div>
                       <div className="text-xs text-slate-500">
                         {pos.segment} · <HoldingDays pos={pos} />

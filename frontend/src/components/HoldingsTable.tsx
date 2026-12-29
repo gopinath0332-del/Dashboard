@@ -3,6 +3,7 @@ import { LayoutGrid, Table2 } from "lucide-react";
 import type { HoldingItem } from "../types";
 import { formatCurrency, pnlColorClass } from "../utils/format";
 import { groupBySector, sumHoldings } from "../utils/holdings";
+import { STICKY_COL } from "../utils/tableStyles";
 import { TreemapHeatmap, type TreemapItem } from "./TreemapHeatmap";
 
 type HeatmapSizeBy = "CURRENT" | "INVESTED" | "DAY_PNL" | "OVERALL_PNL";
@@ -22,10 +23,6 @@ const COLOR_BY_LABELS: Record<HeatmapColorBy, string> = {
 };
 
 const pctText = (pct: number) => `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
-
-/** Pins the first column while the table scrolls sideways; needs an opaque background. */
-const STICKY_COL =
-  "sticky left-0 z-10 bg-slate-900 shadow-[inset_-1px_0_var(--color-slate-800)]";
 
 /** The value columns shared by stock, sector and total rows. */
 function ValueCells({ totals }: { totals: ReturnType<typeof sumHoldings> }) {
