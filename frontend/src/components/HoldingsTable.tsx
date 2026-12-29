@@ -23,6 +23,10 @@ const COLOR_BY_LABELS: Record<HeatmapColorBy, string> = {
 
 const pctText = (pct: number) => `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
 
+/** Pins the first column while the table scrolls sideways; needs an opaque background. */
+const STICKY_COL =
+  "sticky left-0 z-10 bg-slate-900 shadow-[inset_-1px_0_var(--color-slate-800)]";
+
 /** The value columns shared by stock, sector and total rows. */
 function ValueCells({ totals }: { totals: ReturnType<typeof sumHoldings> }) {
   return (
@@ -271,11 +275,12 @@ export function HoldingsTable({ holdings }: Props) {
           />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        // The height cap makes this box scroll vertically too; the sticky header only works inside it.
+        <div className="max-h-[75dvh] overflow-auto [scrollbar-color:var(--color-slate-700)_transparent]">
           <table className="w-full whitespace-nowrap text-left text-xs tabular-nums">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-slate-900 shadow-[0_1px_var(--color-slate-800)]">
               <tr className="border-b border-slate-800 text-slate-400">
-                <th scope="col" className="px-3 py-2.5 font-medium">Instrument</th>
+                <th scope="col" className={`${STICKY_COL} px-3 py-2.5 font-medium`}>Instrument</th>
                 <th scope="col" className="border-l border-slate-800 px-3 py-2.5 text-right font-medium">Qty.</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">Avg. cost</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium">LTP</th>
@@ -291,15 +296,19 @@ export function HoldingsTable({ holdings }: Props) {
               {groupBySector(holdings).map((group) => (
                 <Fragment key={group.sector}>
                   <tr className="bg-slate-800/50 font-semibold">
-                    <th scope="rowgroup" colSpan={4} className="px-3 py-2.5 font-semibold text-white">
+                    <th
+                      scope="rowgroup"
+                      className={`${STICKY_COL} from-slate-800/50 to-slate-800/50 px-3 py-2.5 font-semibold text-white max-lg:whitespace-normal bg-linear-to-r`}
+                    >
                       {group.sector}{" "}
                       <span className="ml-1 font-normal text-slate-400">({group.items.length})</span>
                     </th>
+                    <td colSpan={3} />
                     <ValueCells totals={group.totals} />
                   </tr>
                   {group.items.map((h) => (
-                    <tr key={`${h.exchange}-${h.symbol}`} className="hover:bg-slate-800/30">
-                      <td className="py-2.5 pl-6 pr-3 font-medium text-white">
+                    <tr key={`${h.exchange}-${h.symbol}`} className="group hover:bg-slate-800/30">
+                      <td className={`${STICKY_COL} from-slate-800/30 to-slate-800/30 py-2.5 pl-6 pr-3 font-medium text-white group-hover:bg-linear-to-r`}>
                         {h.symbol}
                         <span className="ml-1.5 font-normal text-slate-500">{h.exchange}</span>
                       </td>
@@ -324,7 +333,8 @@ export function HoldingsTable({ holdings }: Props) {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-700 font-semibold text-white">
-                <th scope="row" colSpan={4} className="px-3 py-2.5 text-right font-semibold">Total</th>
+                <th scope="row" className={`${STICKY_COL} px-3 py-2.5 font-semibold`}>Total</th>
+                <td colSpan={3} />
                 <ValueCells totals={totals} />
               </tr>
             </tfoot>
