@@ -18,7 +18,7 @@ from app.models import (
     SegmentPnlItem,
     SystemHealth,
 )
-from app.services.sectors import sector_for
+from app.services.sectors import industry_for, sector_for
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -61,6 +61,7 @@ def _mock_holding(symbol: str, qty: int, avg: float, ltp: float, day_change: flo
         overall_pnl=round((ltp - avg) * qty, 2),
         pnl_pct=round((ltp / avg - 1) * 100, 2),
         sector=sector_for(symbol),
+        industry=industry_for(symbol),
         t1_quantity={"TCS": qty, "ITC": 40}.get(symbol, 0),  # one unsettled, one partly settled
     )
 

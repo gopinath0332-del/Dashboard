@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from app.services import zerodha
-from app.services.sectors import sector_for
+from app.services.sectors import industry_for, sector_for
 
 
 def position(symbol: str, qty: int, realised: float, unrealised: float) -> dict:
@@ -133,6 +133,7 @@ class Holdings(unittest.TestCase):
         [holding] = next(r for r in result if isinstance(r, list) and r)
         self.assertEqual((holding.quantity, holding.t1_quantity, holding.invested_value), (5, 2, 500))
         self.assertEqual(holding.sector, "Information Technology")
+        self.assertEqual(holding.industry, "Information Technology Services")
 
 
 class Sector(unittest.TestCase):
@@ -141,6 +142,9 @@ class Sector(unittest.TestCase):
         self.assertEqual(sector_for("TCS", "INE000000000"), "Information Technology")  # ISIN changed by a split
         self.assertEqual(sector_for("RELIANCE"), "Oil, Gas & Consumable Fuels")
         self.assertEqual(sector_for("GOLDBEES"), "Other")
+        self.assertEqual(industry_for("RENAMED", "INE758T01015"), "Air Freight/Couriers")
+        self.assertEqual(industry_for("ETERNAL", "INE000000000"), "Air Freight/Couriers")
+        self.assertEqual(industry_for("GOLDBEES"), "")
 
 
 if __name__ == "__main__":

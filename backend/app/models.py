@@ -132,7 +132,8 @@ class HoldingItem(BaseModel):
     day_pnl: float
     overall_pnl: float
     pnl_pct: float
-    sector: str = "Other"
+    sector: str = "Other"  # NSE
+    industry: str = ""  # TradingView; its labels do not nest under the NSE sector
     t1_quantity: float = 0.0  # part of `quantity` bought but not yet settled in demat
 
 

@@ -94,6 +94,7 @@ export function HoldingsTable({ holdings }: Props) {
           subtitle: `${h.quantity} qty · LTP ${formatCurrency(h.ltp, "INR")}`,
           tooltipRows: [
             { label: "Sector", value: h.sector },
+            ...(h.industry ? [{ label: "Industry", value: h.industry }] : []),
             { label: "Exchange", value: h.exchange },
             { label: "Weight", value: `${weightPct}%` },
             { label: "Qty / Avg", value: `${h.quantity} · ${formatCurrency(h.average_price, "INR")}` },
@@ -308,6 +309,9 @@ export function HoldingsTable({ holdings }: Props) {
                       <td className={`${STICKY_COL} from-slate-800/30 to-slate-800/30 py-2.5 pl-6 pr-3 font-medium text-white group-hover:bg-linear-to-r`}>
                         {h.symbol}
                         <span className="ml-1.5 font-normal text-slate-500">{h.exchange}</span>
+                        {h.industry && (
+                          <div className="font-normal text-slate-500 max-lg:whitespace-normal">{h.industry}</div>
+                        )}
                       </td>
                       <td className="border-l border-slate-800 px-3 py-2.5 text-right">
                         {h.t1_quantity > 0 && (

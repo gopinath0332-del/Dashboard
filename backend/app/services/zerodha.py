@@ -19,7 +19,7 @@ from app.models import (
     OrderItem,
     PositionItem,
 )
-from app.services.sectors import sector_for
+from app.services.sectors import industry_for, sector_for
 
 _OPT_REGEX = re.compile(r"(\d+(?:\.\d+)?)(CE|PE)$")
 logger = logging.getLogger("dashboard.zerodha")
@@ -467,6 +467,7 @@ def _fetch_zerodha_sync() -> tuple[
                 pnl_pct=round(pnl_pct, 2),
                 t1_quantity=t1_qty,
                 sector=sector_for(str(h.get("tradingsymbol", "")), str(h.get("isin", ""))),
+                industry=industry_for(str(h.get("tradingsymbol", "")), str(h.get("isin", ""))),
             )
         )
 
