@@ -54,7 +54,7 @@ interface Props {
 
 export function HoldingsTable({ holdings }: Props) {
   const [viewMode, setViewMode] = useState<"HEATMAP" | "TABLE">("TABLE");
-  const [sizeBy, setSizeBy] = useState<HeatmapSizeBy>("CURRENT");
+  const [sizeBy, setSizeBy] = useState<HeatmapSizeBy>("OVERALL_PNL");
   const [colorBy, setColorBy] = useState<HeatmapColorBy>("OVERALL");
   const [groupBy, setGroupBy] = useState<HeatmapGroupBy>("SECTOR");
 
