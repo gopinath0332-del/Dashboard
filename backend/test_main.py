@@ -27,29 +27,11 @@ class SpaFile(unittest.TestCase):
             self.assertEqual(main._spa_file(dist, "positions"), index)  # SPA route
 
 
-class DailyHistory(unittest.TestCase):
-    def test_zerodha_close_and_peak_ignore_out_of_hours_rows(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = PnlHistoryStore(str(Path(tmp, "h.db")))
-            day = main.datetime.now(main.IST).strftime("%Y-%m-%d")
-            rows = [("08:59", 0.0, 5.0), ("10:00", -3000.0, 6.0), ("15:30", -2500.0, 7.0),
-                    ("23:55", -2600.0, 8.0), ("23:57", 0.0, 9.0)]
-            with sqlite3.connect(store.db_path) as conn:
-                conn.executemany(
-                    "INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl) VALUES (?, ?, ?, ?)",
-                    [(day, f"{day}T{t}:00+05:30", z, d) for t, z, d in rows],
-                )
-            [item] = store.get_daily_history(90)
-            self.assertEqual(item.zerodha_pnl, -2600.0)  # last row inside 09:00-23:55, not the 23:57 zero
-            self.assertEqual(item.zerodha_peak, -2500.0)  # the 08:59 zero is not a peak
-            self.assertEqual(item.delta_pnl, 9.0)  # Delta trades 24/7: last row of the day
-            self.assertEqual(item.samples, 5)
-
+class PnlSnapshots(unittest.TestCase):
     def test_delta_day_pnl_is_equity_change_since_previous_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = PnlHistoryStore(str(Path(tmp, "h.db")))
             now = main.datetime.now(main.IST)
-            today = now.strftime("%Y-%m-%d")
             yday = (now - main.timedelta(days=1)).strftime("%Y-%m-%d")
             with sqlite3.connect(store.db_path) as conn:
                 conn.execute(
@@ -62,22 +44,17 @@ class DailyHistory(unittest.TestCase):
             # It closes: UPNL becomes realized in the balance, equity unchanged, so no fake swing.
             store.record_snapshot(0.0, 3020.0)
             store.record_snapshot(0.0, None)  # Delta fetch failed: no equity, baseline untouched
-            [_, item] = store.get_daily_history(90)
-            self.assertEqual(item.date, today)
-            self.assertEqual(item.delta_pnl, 0.0)  # last row had no equity
+            self.assertEqual([p.delta_pnl for p in store.get_today_history()], [20.0, 20.0, 0.0])
 
             store.record_snapshot(0.0, 3015.5)
-            [_, item] = store.get_daily_history(90)
-            self.assertEqual(item.delta_pnl, 15.5)
-            self.assertEqual(item.delta_peak, 20.0)
+            self.assertEqual(store.get_today_history()[-1].delta_pnl, 15.5)
 
     def test_first_day_measures_from_first_equity_sample(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = PnlHistoryStore(str(Path(tmp, "h.db")))
             store.record_snapshot(0.0, 2500.0)
             store.record_snapshot(0.0, 2490.0)
-            [item] = store.get_daily_history(90)
-            self.assertEqual(item.delta_pnl, -10.0)
+            self.assertEqual(store.get_today_history()[-1].delta_pnl, -10.0)
 
     def test_old_database_gets_equity_column(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,8 +90,9 @@ class DailyHistory(unittest.TestCase):
                              " NOT NULL, timestamp TEXT NOT NULL, zerodha_pnl REAL NOT NULL, delta_pnl REAL NOT NULL)")
                 conn.execute("INSERT INTO pnl_snapshots (trade_date, timestamp, zerodha_pnl, delta_pnl)"
                              " VALUES ('2026-12-15', '2026-12-15T23:55:00+05:30', 15100.0, 300.0)")
-            store = PnlHistoryStore(str(db))
-            self.assertEqual(store.get_daily_history(9999), [])
+            PnlHistoryStore(str(db))
+            with sqlite3.connect(db) as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM pnl_snapshots").fetchone()[0], 0)
 
 
 class LiveDashboardCache(unittest.TestCase):

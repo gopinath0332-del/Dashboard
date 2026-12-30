@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     delta_api_secret: str = ""
     delta_base_url: str = "https://api.india.delta.exchange"
 
+    # mcx-comm bot folder; its paper trades are read from data/crude_orb
+    mcx_app_path: str = "/home/pi/mcx-comm"
+
     bot_services: str = (
         "Zerodha-MCX:crude-orb.timer,"
         "Zerodha-Options:nifty-strike-engine,"

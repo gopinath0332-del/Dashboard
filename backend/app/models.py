@@ -112,15 +112,6 @@ class PnlPoint(BaseModel):
     delta_pnl: float
 
 
-class DailyPnlItem(BaseModel):
-    date: str
-    zerodha_pnl: float
-    delta_pnl: float
-    zerodha_peak: float = 0.0
-    delta_peak: float = 0.0
-    samples: int = 0
-
-
 class HoldingItem(BaseModel):
     symbol: str
     exchange: str
@@ -142,7 +133,7 @@ class ExchangePnlSummary(BaseModel):
     unrealized: float
     total: float
     currency: Literal["INR", "USD"]
-    # PnL since the previous close (Kite m2m); `total` is since entry. Zerodha only, used by daily history.
+    # PnL since the previous close (Kite m2m); `total` is since entry. Zerodha only, used by the PnL chart.
     day: float = 0.0
 
 
@@ -155,6 +146,38 @@ class IndexQuote(BaseModel):
     high: float
     low: float
     prev_close: float
+
+
+class PaperTradeItem(BaseModel):
+    id: str
+    date: str
+    kind: Literal["FUTURE", "OPTION"]
+    contract: str = ""  # empty when the trade was missed
+    side: Optional[Literal["BUY", "SELL"]] = None
+    lots: int = 0
+    entry_price: Optional[float] = None
+    exit_price: Optional[float] = None
+    charges: Optional[float] = None
+    net_pnl: Optional[float] = None  # after charges; only for CLOSED
+    status: Literal["OPEN", "CLOSED", "MISSED"]
+    note: str = ""
+
+
+class PaperEvening(BaseModel):
+    date: str
+    status: str  # "running", "done" or why the evening was not traded
+    contract: str = ""
+    range_high: Optional[float] = None
+    range_low: Optional[float] = None
+    lots: Optional[int] = None  # futures lots; 0 = the risk limit allows no trade
+
+
+class PaperTrading(BaseModel):
+    """mcx-comm's simulated trades (INR). Kept apart from positions, orders and PnL, which are real money."""
+
+    error: str = ""
+    evening: Optional[PaperEvening] = None  # the latest recorded evening
+    trades: list[PaperTradeItem] = []
 
 
 class DashboardResponse(BaseModel):
@@ -173,4 +196,4 @@ class DashboardResponse(BaseModel):
     orders: list[OrderItem]
     segment_breakdown: list[SegmentPnlItem]
     pnl_history: list[PnlPoint]
-    daily_pnl_history: list[DailyPnlItem] = []
+    paper: PaperTrading = PaperTrading()

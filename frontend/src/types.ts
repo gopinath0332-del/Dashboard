@@ -137,13 +137,35 @@ export interface PnlPoint {
   delta_pnl: number;
 }
 
-export interface DailyPnlItem {
+export interface PaperTradeItem {
+  id: string;
   date: string;
-  zerodha_pnl: number;
-  delta_pnl: number;
-  zerodha_peak?: number;
-  delta_peak?: number;
-  samples?: number;
+  kind: "FUTURE" | "OPTION";
+  contract: string; // empty when the trade was missed
+  side?: "BUY" | "SELL" | null;
+  lots: number;
+  entry_price?: number | null;
+  exit_price?: number | null;
+  charges?: number | null;
+  net_pnl?: number | null; // after charges; only for CLOSED
+  status: "OPEN" | "CLOSED" | "MISSED";
+  note: string;
+}
+
+export interface PaperEvening {
+  date: string;
+  status: string; // "running", "done" or why the evening was not traded
+  contract: string;
+  range_high?: number | null;
+  range_low?: number | null;
+  lots?: number | null; // futures lots; 0 = the risk limit allows no trade
+}
+
+// mcx-comm's simulated trades (INR), kept apart from the real positions, orders and PnL
+export interface PaperTrading {
+  error: string;
+  evening?: PaperEvening | null;
+  trades: PaperTradeItem[];
 }
 
 export interface DashboardData {
@@ -162,5 +184,5 @@ export interface DashboardData {
   orders: OrderItem[];
   segment_breakdown: SegmentPnlItem[];
   pnl_history: PnlPoint[];
-  daily_pnl_history?: DailyPnlItem[];
+  paper?: PaperTrading;
 }

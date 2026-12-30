@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 
 from app.models import (
     BotHealthItem,
-    DailyPnlItem,
     DashboardResponse,
     ExchangeAuthStatus,
     ExchangePnlSummary,
@@ -13,6 +12,9 @@ from app.models import (
     IndexQuote,
     MarginSummary,
     OrderItem,
+    PaperEvening,
+    PaperTradeItem,
+    PaperTrading,
     PnlPoint,
     PositionItem,
     SegmentPnlItem,
@@ -21,6 +23,29 @@ from app.models import (
 from app.services.sectors import industry_for, sector_for
 
 IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _mock_paper(now: datetime) -> PaperTrading:
+    today, before = now.strftime("%Y-%m-%d"), (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    return PaperTrading(
+        evening=PaperEvening(date=today, status="running", contract="CRUDEOILM27JANFUT",
+                             range_high=7150.0, range_low=7110.0, lots=2),
+        trades=[
+            PaperTradeItem(id=f"OPTION-{today}-1", date=today, kind="OPTION", contract="CRUDEOILM27JAN7150CE",
+                           side="BUY", lots=3, entry_price=200.0, status="OPEN", note="Entry 18:20:05"),
+            PaperTradeItem(id=f"OPTION-{before}-2", date=before, kind="OPTION", status="MISSED",
+                           note="no option price within a minute of the signal"),
+            PaperTradeItem(id=f"OPTION-{before}-1", date=before, kind="OPTION", contract="CRUDEOILM27JAN7100PE",
+                           side="BUY", lots=3, entry_price=200.0, exit_price=180.0, charges=60.0, net_pnl=-660.0,
+                           status="CLOSED", note="Entry 18:10:04, exit 19:02:11 by stop loss"),
+            PaperTradeItem(id=f"FUTURE-{before}-2", date=before, kind="FUTURE", contract="CRUDEOILM27JANFUT",
+                           side="BUY", lots=2, entry_price=7150.0, exit_price=7230.0, charges=100.0, net_pnl=1500.0,
+                           status="CLOSED", note="Paper trade, reversal. Entry 19:05:00, exit 23:15:00 by square-off."),
+            PaperTradeItem(id=f"FUTURE-{before}-1", date=before, kind="FUTURE", contract="CRUDEOILM27JANFUT",
+                           side="SELL", lots=2, entry_price=7110.0, exit_price=7150.0, charges=100.0, net_pnl=-900.0,
+                           status="CLOSED", note="Paper trade. Entry 18:10:00, exit 19:02:00 by stop-loss."),
+        ],
+    )
 
 
 # symbol, qty, average price, ltp, day change per share
@@ -363,15 +388,5 @@ def build_mock_dashboard() -> DashboardResponse:
             SegmentPnlItem(segment="CRYPTO", exchange="Delta", currency="USD", pnl=230.5, position_count=2),
         ],
         pnl_history=pnl_history,
-        daily_pnl_history=[
-            DailyPnlItem(
-                date=(now - timedelta(days=offset)).strftime("%Y-%m-%d"),
-                zerodha_pnl=round(math.sin(offset * 0.7) * 8500 + 2100, 2),
-                delta_pnl=round(math.cos(offset * 0.5) * 180 + 45, 2),
-                zerodha_peak=round(abs(math.sin(offset * 0.7) * 9500) + 3200, 2),
-                delta_peak=round(abs(math.cos(offset * 0.5) * 210) + 60, 2),
-                samples=420,
-            )
-            for offset in range(29, -1, -1)
-        ],
+        paper=_mock_paper(now),
     )

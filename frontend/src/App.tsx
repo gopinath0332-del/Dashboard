@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnalyticsPanels } from "./components/AnalyticsPanels";
 import { CommandBar } from "./components/CommandBar";
-import { DailyPnlHistory } from "./components/DailyPnlHistory";
 import { HoldingsTable } from "./components/HoldingsTable";
 import { OrdersPanel } from "./components/OrdersPanel";
+import { PaperTrades } from "./components/PaperTrades";
 import { PnlChart } from "./components/PnlChart";
 import { PositionsTable } from "./components/PositionsTable";
 import { SystemHealthFooter } from "./components/SystemHealthFooter";
 import type { DashboardData } from "./types";
 import { buildTabTitle } from "./utils/title";
 
-type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "HISTORY";
+type TabKey = "POSITIONS" | "HOLDINGS" | "ORDERS" | "ANALYTICS" | "PAPER";
 
 function playBeep() {
   try {
@@ -135,9 +135,9 @@ export function App() {
     },
     { key: "ANALYTICS", label: "PnL Chart & Breakdown" },
     {
-      key: "HISTORY",
-      label: "Daily History",
-      badge: data.daily_pnl_history?.length ?? 0,
+      key: "PAPER",
+      label: "Paper Trades",
+      badge: data.paper?.trades.length ?? 0,
     },
   ];
 
@@ -208,9 +208,7 @@ export function App() {
             />
           </div>
         )}
-        {activeTab === "HISTORY" && (
-          <DailyPnlHistory items={data.daily_pnl_history ?? []} />
-        )}
+        {activeTab === "PAPER" && <PaperTrades paper={data.paper} />}
 
         <SystemHealthFooter health={data.system_health} />
       </div>

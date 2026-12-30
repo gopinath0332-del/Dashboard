@@ -17,6 +17,7 @@ browser ──GET /api/dashboard (polls)──► FastAPI (backend/app/main.py)
                                          ├─ services/health.py    systemctl + /proc system stats
                                          ├─ services/pnl_history.py  SQLite (WAL) 60s PnL snapshots
                                          ├─ services/tunnel.py    Cloudflare quick-tunnel URL → Discord webhook (watcher loop only)
+                                         ├─ services/paper.py     mcx-comm's paper trades, read from its data/crude_orb files
                                          └─ services/mock_data.py fake data when MOCK_MODE=true
 In production FastAPI also serves frontend/dist as a SPA (single process, port 8000).
 ```
@@ -55,7 +56,7 @@ cd frontend && npm run build
 cd backend && ./venv/bin/python -c "import app.main" && ./venv/bin/python -m compileall -q app
 ```
 
-Tests are minimal (only `utils/format.test.ts`); the only backend tests are `cd backend && ./venv/bin/python -m unittest test_quotes test_delta_orders test_zerodha_pnl` (MCX contract pick, Delta order mapping, Zerodha PnL split); there is no linter yet.
+Tests are minimal (only `utils/format.test.ts`); the only backend tests are `cd backend && ./venv/bin/python -m unittest test_quotes test_delta_orders test_zerodha_pnl test_main test_paper` (MCX contract pick, Delta order mapping, Zerodha PnL split, PnL snapshots and routes, paper trades); there is no linter yet.
 Before calling a change done: run `npm test` and `npm run typecheck` for frontend changes, the import check for backend changes, and hit `/api/dashboard` in mock mode
 (`curl -s localhost:8000/api/dashboard | head -c 500`) when you touch models or the response shape.
 

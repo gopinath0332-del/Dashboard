@@ -17,6 +17,7 @@ from app.models import DashboardResponse, MarginSummary, SegmentPnlItem
 from app.services.delta import fetch_delta_data
 from app.services.health import check_bots_health, get_system_health
 from app.services.mock_data import build_mock_dashboard
+from app.services.paper import fetch_paper_trading
 from app.services.pnl_history import PnlHistoryStore
 from app.services.tunnel import (
     check_and_notify_tunnel_url,
@@ -161,11 +162,13 @@ async def _build_live_dashboard() -> DashboardResponse:
         (d_auth, d_pnl, d_margin, d_pos, d_ord),
         bots,
         sys_health,
+        paper,
     ) = await asyncio.gather(
         fetch_zerodha_data(),
         fetch_delta_data(),
         check_bots_health(),
         get_system_health(get_current_tunnel_url()),
+        fetch_paper_trading(),
     )
 
     margins: list[MarginSummary] = []
@@ -197,7 +200,7 @@ async def _build_live_dashboard() -> DashboardResponse:
         orders=all_orders[:60],
         segment_breakdown=_build_segment_breakdown(all_positions),
         pnl_history=history_store.get_today_history(),
-        daily_pnl_history=history_store.get_daily_history(settings.pnl_retention_days),
+        paper=paper,
     )
 
 

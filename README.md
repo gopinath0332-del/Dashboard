@@ -46,7 +46,7 @@ cd Dashboard
 chmod +x deploy/setup_pi.sh
 ./deploy/setup_pi.sh
 ```
-The script builds the React frontend, creates the Python `.venv`, initializes `backend/.env` (with `MOCK_MODE=false`), and installs/starts the `trading-dashboard` `systemd` service using your current user and directory automatically. Then update `ZERODHA_APP_PATH` and `DELTA_APP_PATH` in `backend/.env` and run `sudo systemctl restart trading-dashboard`.
+The script builds the React frontend, creates the Python `.venv`, initializes `backend/.env` (with `MOCK_MODE=false`), and installs/starts the `trading-dashboard` `systemd` service using your current user and directory automatically. Then update `ZERODHA_APP_PATH`, `DELTA_APP_PATH` and `MCX_APP_PATH` in `backend/.env` and run `sudo systemctl restart trading-dashboard`.
 
 ### Option B: Manual Setup
 1. **Build the React frontend** (FastAPI serves `frontend/dist` automatically):
@@ -60,6 +60,7 @@ The script builds the React frontend, creates the Python `.venv`, initializes `b
    MOCK_MODE=false
    ZERODHA_APP_PATH=/home/pi/zerodha-bot
    DELTA_APP_PATH=/home/pi/delta-exchange-alog/config
+   MCX_APP_PATH=/home/pi/mcx-comm
    DELTA_BASE_URL=https://api.india.delta.exchange
    ```
 3. **Run FastAPI (or install as a 24/7 systemd service):**
